@@ -1,6 +1,6 @@
 // /history: the tracks this guild played, newest first, with page buttons (src/interactions/history.ts).
 import { InteractionContextType, SlashCommandBuilder } from "discord.js";
-import { escapeTruncated, markdownLink, type Translate, truncateText } from "../discord/text.ts";
+import { escapeTruncated, siteLink, type Translate } from "../discord/text.ts";
 import { type CardMessage, notice, pageCard, pageRow, privately } from "../discord/theme.ts";
 import { HISTORY_LIMIT, type HistoryStore, type PlayedTrack } from "../history/store.ts";
 import type { Command } from "./index.ts";
@@ -15,14 +15,12 @@ function requestedBy(entry: PlayedTrack, t: Translate): string | undefined {
   return entry.requesterId ? `<@${entry.requesterId}>` : undefined;
 }
 
-// A link too long for its share of the description falls back to the plain title.
+// A link too long for its share of the card is left out.
 function historyLine(entry: PlayedTrack, position: number, t: Translate): string {
-  const rest = [escapeTruncated(entry.author, AUTHOR_LENGTH), requestedBy(entry, t), `<t:${Math.floor(entry.playedAt / 1000)}:R>`]
-    .filter(Boolean)
-    .join(" · ");
-  const linked = `${position}. ${markdownLink(truncateText(entry.title, TITLE_LENGTH), entry.uri)} — ${rest}`;
-  if (linked.length <= LINE_BUDGET) return linked;
-  return `${position}. ${escapeTruncated(entry.title, TITLE_LENGTH)} — ${rest}`;
+  const about = [escapeTruncated(entry.author, AUTHOR_LENGTH), requestedBy(entry, t), `<t:${Math.floor(entry.playedAt / 1000)}:R>`];
+  const line = (parts: (string | undefined)[]): string => `${position}. **${escapeTruncated(entry.title, TITLE_LENGTH)}** — ${parts.filter(Boolean).join(" · ")}`;
+  const linked = line([...about, siteLink(entry.source, entry.uri)]);
+  return linked.length <= LINE_BUDGET ? linked : line(about);
 }
 
 // The page is clamped to the history as it is now, so a stale button never points past the end.

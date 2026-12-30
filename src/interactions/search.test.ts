@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { MessageFlags } from "discord.js";
 import type { Track } from "lavalink-client";
 import { type SearchSession, searchPage, searchSessions } from "../discord/searchSessions.ts";
-import { escapeText, markdownLink, translator } from "../discord/text.ts";
+import { escapeText, translator } from "../discord/text.ts";
 import { customIds, readCard } from "../testing/cards.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import {
@@ -35,8 +35,8 @@ describe("searchView", () => {
     expect(shown).toMatchObject({ title: "Search Results", footer: "Page 1/3 • 12 results" });
     expect(query).toBe("Search: **song**");
     expect(lines).toHaveLength(10);
-    expect(lines.slice(0, 2)).toEqual(["**1.** [Song 0](https://www.youtube.com/watch?v=id)", "-# Artist • 1:01"]);
-    expect(lines[8]).toStartWith("**5.** [Song 4]");
+    expect(lines.slice(0, 2)).toEqual(["**1. Song 0**", "-# Artist • 1:01 • [YouTube](https://www.youtube.com/watch?v=id)"]);
+    expect(lines[8]).toStartWith("**5. Song 4**");
   });
 
   test("customIds carry the action and the session id; prev and next appear only when there is a page", () => {
@@ -67,8 +67,7 @@ describe("searchView", () => {
       textChannelId: "t1",
     });
     const { query: shownQuery, lines } = render(session);
-    expect(lines[0]).toBe(`**1.** ${markdownLink(title, "https://www.youtube.com/watch?v=id")}`);
-    expect(lines[0]).toContain("\\]\\(");
+    expect(lines[0]).toBe(`**1. ${escapeText(title)}**`);
     expect(lines[1]).toStartWith(`-# ${escapeText(author)} • `);
     expect(shownQuery).toBe(`Search: **${escapeText(query)}**`);
   });
@@ -79,7 +78,7 @@ describe("searchView", () => {
   });
 
   test("a missing title shows UNKNOWN_TITLE", () => {
-    expect(render(newSession([testTrack("")])).lines[0]).toStartWith("**1.** [Unknown Title]");
+    expect(render(newSession([testTrack("")])).lines[0]).toStartWith("**1. Unknown Title**");
   });
 });
 

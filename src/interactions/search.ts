@@ -4,7 +4,7 @@ import type { Track } from "lavalink-client";
 import { createGuildPlayer, type PlayerContext, showPlayer } from "../discord/guildPlayer.ts";
 import { type Repliable, replyEphemeral } from "../discord/guards.ts";
 import { type SearchSession, searchPage, searchSessions } from "../discord/searchSessions.ts";
-import { escapeTruncated, formatDuration, markdownLink, type Translate, truncateText } from "../discord/text.ts";
+import { escapeTruncated, formatDuration, siteLink, type Translate } from "../discord/text.ts";
 import { buttonRow, type CardMessage, type CardRow, iconButton, notice, pageCard } from "../discord/theme.ts";
 import { createTrackSelectMenu } from "../discord/trackSelectMenu.ts";
 import { logger } from "../logger.ts";
@@ -15,9 +15,9 @@ const TITLE_LIMIT = 100;
 const AUTHOR_LIMIT = 60;
 
 function resultLine(track: Track, position: number, t: Translate): string {
-  const { title, author, uri, duration } = track.info;
-  const link = markdownLink(truncateText(title || t("UNKNOWN_TITLE"), TITLE_LIMIT), uri);
-  return `**${position}.** ${link}\n-# ${escapeTruncated(author || "Unknown", AUTHOR_LIMIT)} • ${formatDuration(duration || 0)}`;
+  const { title, author, uri, duration, sourceName } = track.info;
+  const details = [escapeTruncated(author || "Unknown", AUTHOR_LIMIT), formatDuration(duration || 0), siteLink(sourceName, uri)].filter(Boolean);
+  return `**${position}. ${escapeTruncated(title || t("UNKNOWN_TITLE"), TITLE_LIMIT)}**\n-# ${details.join(" • ")}`;
 }
 
 function resultRows(t: Translate, page: Page<Track>, sessionId: string): CardRow[] {

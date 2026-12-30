@@ -5,8 +5,8 @@ import {
   escapeText,
   escapeTruncated,
   formatDuration,
-  markdownLink,
   safeLinkUrl,
+  siteLink,
   splitArtistFromTitle,
   translator,
   truncateText,
@@ -57,24 +57,15 @@ describe("safeLinkUrl", () => {
   });
 });
 
-describe("markdownLink", () => {
-  test("escapes the label and keeps the URL inside the link", () => {
-    expect(markdownLink("Title](https://evil) [x", "https://ok.example/a(b)")).toBe(
-      "[Title\\]\\(https://evil) \\[x](https://ok.example/a%28b%29)",
-    );
+describe("siteLink", () => {
+  test("links the name of the site, never text from outside", () => {
+    expect(siteLink("youtube", "https://ok.example/a(b)")).toBe("[YouTube](https://ok.example/a%28b%29)");
+    for (const source of ["](https://evil.example)", "constructor", "", null]) expect(siteLink(source, "https://ok.example/")).toBe("[Link](https://ok.example/)");
   });
 
-  test("keeps parentheses in the label raw", () => {
-    expect(markdownLink("One More Time (Radio Edit)", "https://ok.example/")).toBe("[One More Time (Radio Edit)](https://ok.example/)");
-  });
-
-  test("a link hidden in the label cannot form, even if Discord ignores backslashes there", () => {
-    expect(markdownLink("[a](https://evil) *b*", "https://ok.example/")).toBe("[\\[a\\]\\(https://evil) \\*b\\*](https://ok.example/)");
-  });
-
-  test("falls back to the escaped label when the URL is not http(s)", () => {
-    expect(markdownLink("*t*", "javascript:alert(1)")).toBe("\\*t\\*");
-    expect(markdownLink("t", null)).toBe("t");
+  test("is left out when the address is not http(s)", () => {
+    expect(siteLink("youtube", "javascript:alert(1)")).toBeUndefined();
+    expect(siteLink("youtube", null)).toBeUndefined();
   });
 });
 

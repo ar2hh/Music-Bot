@@ -21,7 +21,7 @@ describe("buildPlayerCard", () => {
   test("shows the song, its progress and the details", () => {
     const message = show({}, track({}, { requester: { id: "42" } }));
     expect(cardText(message)).toBe(
-      ["-# Now playing\n### [One More Time](https://www.youtube.com/watch?v=id)\nDaft Punk", "1:20 ━━━━━━━━🔘──────── 2:40", "-# Added by <@42>  •  In queue: 2 songs  •  Volume: 80%"].join("\n"),
+      ["-# Now playing\n### One More Time\nDaft Punk • [YouTube](https://www.youtube.com/watch?v=id)", "1:20 ━━━━━━━━🔘──────── 2:40", "-# Added by <@42>  •  In queue: 2 songs  •  Volume: 80%"].join("\n"),
     );
     expect(JSON.stringify(container(message))).toContain("https://img.example/a.jpg");
     expect(message.allowedMentions).toEqual({ parse: [] });
@@ -37,8 +37,13 @@ describe("buildPlayerCard", () => {
   test("titles cannot break the layout or link anywhere but http(s)", () => {
     const text = cardText(show({}, track({ title: "x](https://evil.example) *b*", author: "__a__", uri: "javascript:alert(1)" })));
     expect(text).toContain("### x\\]\\(https://evil.example\\) \\*b\\*\n\\_\\_a\\_\\_");
-    expect(cardText(show({}, track({ title: "", author: "" })))).toContain("[Unknown Title](https://www.youtube.com/watch?v=id)\nUnknown");
+    expect(cardText(show({}, track({ title: "", author: "" })))).toContain("### Unknown Title\nUnknown • [YouTube]");
     expect(cardText(show({}, track({ title: "]".repeat(5000), author: "*".repeat(5000) }))).length).toBeLessThan(4000);
+  });
+
+  test("a title with emojis and brackets is no link, which Discord would show as raw code", () => {
+    const text = cardText(show({}, track({ title: "1 A.M Study Session 📚 [lofi hip hop]", author: "Lofi Girl" })));
+    expect(text).toContain("### 1 A.M Study Session 📚 \\[lofi hip hop\\]\nLofi Girl • [YouTube](https://www.youtube.com/watch?v=id)");
   });
 
   test("works without a usable cover", () => {

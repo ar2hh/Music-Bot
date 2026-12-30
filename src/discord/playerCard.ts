@@ -4,7 +4,7 @@ import type { Player, RepeatMode, Track } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
 import { progressLine, type ProgressView } from "../player/progress.ts";
 import { coverColor } from "./coverColor.ts";
-import { escapeTruncated, markdownLink, type Translate, truncateText } from "./text.ts";
+import { escapeTruncated, siteLink, type Translate } from "./text.ts";
 import { addWithPicture, buttonRow, card, type CardMessage, cardMessage, COLORS, divider, icon, iconButton, type IconName, line, plain } from "./theme.ts";
 
 const TITLE_LENGTH = 200;
@@ -71,10 +71,11 @@ function moreMenu(player: PlayerView, { t, autoplay }: PlayerLook): ActionRowBui
 export function buildPlayerCard(player: PlayerView, track: Track, look: PlayerLook, { controls = true } = {}): CardMessage {
   const { t } = look;
   const { info } = track;
-  const title = markdownLink(truncateText(info.title || t("UNKNOWN_TITLE"), TITLE_LENGTH), info.uri);
+  const title = escapeTruncated(info.title || t("UNKNOWN_TITLE"), TITLE_LENGTH);
+  const artist = [escapeTruncated(info.author || "Unknown", ARTIST_LENGTH), siteLink(info.sourceName, info.uri)].filter(Boolean).join(" • ");
   const state = player.paused ? plain(t("PAUSED")) : t("PLAYER_NOW_PLAYING");
   const container = card(player.paused ? COLORS.paused : (coverColor(info.artworkUrl) ?? COLORS.brand));
-  addWithPicture(container, `-# ${state}\n### ${title}\n${escapeTruncated(info.author || "Unknown", ARTIST_LENGTH)}`, info.artworkUrl);
+  addWithPicture(container, `-# ${state}\n### ${title}\n${artist}`, info.artworkUrl);
   container.addTextDisplayComponents(line(progressLine(player, info)), line(`-# ${details(player, track, look)}`));
   if (!controls) return cardMessage(container);
   container

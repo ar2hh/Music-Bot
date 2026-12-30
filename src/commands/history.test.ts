@@ -51,14 +51,14 @@ describe("historyMessage", () => {
     expect(readNotice(message)).toEqual({ content: "No songs have been saved yet." });
   });
 
-  test("lists newest first: linked title, author, who asked for it and when", () => {
+  test("lists newest first: title, author, who asked for it, when and the link", () => {
     const history = storeWith([entry("Song A"), entry("Song B", { requesterId: null, autoplay: true, playedAt: PLAYED_AT + 60_000 })]);
     const message = historyMessage(history, GUILD, 1, t);
     expect(readCard(message)).toMatchObject({
       title: "Playback history",
       body: [
-        "1. [Song B](https://example.com/Song%20B) — Artist · 📻 Autoplay · <t:1700000060:R>",
-        `2. [Song A](https://example.com/Song%20A) — Artist · <@${USER}> · <t:1700000000:R>`,
+        "1. **Song B** — Artist · 📻 Autoplay · <t:1700000060:R> · [YouTube](https://example.com/Song%20B)",
+        `2. **Song A** — Artist · <@${USER}> · <t:1700000000:R> · [YouTube](https://example.com/Song%20A)`,
       ].join("\n"),
       footer: "Page 1/1 • 2 saved",
       rows: [],
@@ -71,13 +71,13 @@ describe("historyMessage", () => {
 
   test("a track without a requester or link shows just its title and author", () => {
     const message = historyMessage(storeWith([entry("Song A", { requesterId: null, uri: null })]), GUILD, 1, t);
-    expect(readCard(message).body).toBe("1. Song A — Artist · <t:1700000000:R>");
+    expect(readCard(message).body).toBe("1. **Song A** — Artist · <t:1700000000:R>");
   });
 
   test("escapes markdown and masked links in titles and authors", () => {
     const history = storeWith([entry("a](https://evil.example) *b*", { author: "> _x_", uri: null })]);
     expect(readCard(historyMessage(history, GUILD, 1, t)).body).toBe(
-      "1. a\\]\\(https://evil.example\\) \\*b\\* — \\> \\_x\\_ · <@444444444444444444> · <t:1700000000:R>",
+      "1. **a\\]\\(https://evil.example\\) \\*b\\*** — \\> \\_x\\_ · <@444444444444444444> · <t:1700000000:R>",
     );
   });
 
@@ -86,8 +86,8 @@ describe("historyMessage", () => {
     const shown = readCard(message);
     const lines = shown.body.split("\n");
     expect(lines).toHaveLength(10);
-    expect(lines[0]).toStartWith("11. [Song 15]");
-    expect(lines[9]).toStartWith("20. [Song 6]");
+    expect(lines[0]).toStartWith("11. **Song 15**");
+    expect(lines[9]).toStartWith("20. **Song 6**");
     expect(shown.footer).toBe("Page 2/3 • 25 saved");
     expect(customIds(shown)).toEqual([["history:first:1", "history:prev:1", "history:next:3", "history:last:3"]]);
   });
@@ -114,7 +114,7 @@ describe("historyMessage of a long history", () => {
     const message = historyMessage(storeWith(numbered(60)), GUILD, 99, t);
     const shown = readCard(message);
     expect(shown.footer).toBe("Page 5/5 • 50 saved");
-    expect(shown.body.split("\n").at(-1)).toStartWith("50. [Song 11]");
+    expect(shown.body.split("\n").at(-1)).toStartWith("50. **Song 11**");
   });
 });
 

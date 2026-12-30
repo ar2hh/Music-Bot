@@ -11,8 +11,6 @@ const MAX_LINK_URL_LENGTH = 2048;
 
 // escapeMarkdown leaves these alone; they open masked links and block quotes.
 const LINK_AND_QUOTE = /[[\]()>]/g;
-// Discord shows a backslash before a parenthesis literally inside a link label; only "](" can complete a link there.
-const LABEL_LINK_AND_QUOTE = /[[\]>]|(?<=\])\(/g;
 
 function escapeFormatting(text: string): string {
   return escapeMarkdown(text, { heading: true, bulletedList: true, numberedList: true });
@@ -41,9 +39,22 @@ export function safeLinkUrl(uri: unknown): string | null {
   return href.length <= MAX_LINK_URL_LENGTH ? href : null;
 }
 
-export function markdownLink(label: string, uri: unknown): string {
+// Discord shows a link with an emoji, brackets or an address in its text as raw code outside embeds, and song titles have
+// all of those. So titles stay plain, and the link is on the name of the site.
+const SITE_NAMES = new Map(Object.entries({
+  youtube: "YouTube",
+  youtubemusic: "YouTube Music",
+  soundcloud: "SoundCloud",
+  bandcamp: "Bandcamp",
+  twitch: "Twitch",
+  spotify: "Spotify",
+  applemusic: "Apple Music",
+  deezer: "Deezer",
+}));
+
+export function siteLink(source: string | null | undefined, uri: unknown): string | undefined {
   const url = safeLinkUrl(uri);
-  return url ? `[${escapeFormatting(label).replace(LABEL_LINK_AND_QUOTE, "\\$&")}](${url})` : escapeText(label);
+  return url ? `[${SITE_NAMES.get(source ?? "") ?? "Link"}](${url})` : undefined;
 }
 
 export function truncateText(text: string | null | undefined, maxLength = 30): string {

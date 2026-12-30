@@ -197,6 +197,6 @@ test("the panel shows the bot's picture when idle and the song when playing", as
   const playing = await start(["Now", "A", "B"]);
   await playing.panels.refresh(GUILD);
   const shown = JSON.stringify([...playing.channel.posted.values()]);
-  expect(shown).toContain("[Now]");
+  expect(shown).toContain("### Now");
   expect(shown).toContain("2 songs");
 });
