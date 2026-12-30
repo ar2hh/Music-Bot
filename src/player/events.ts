@@ -123,7 +123,7 @@ interface EndedQueue {
 // The breaker already explains a systemic outage, so a per-track notice on top would be noise.
 function endNotice(deps: PlayerEventDeps, guildId: string, track: QueueTrack | null, payload: QueueEndPayload): Notice | undefined {
   if (deps.failures.hasNotified(guildId)) return undefined;
-  if (!endedOnFailure(payload)) return { key: "QUEUE_ENDED" };
+  if (!endedOnFailure(payload)) return { key: deps.isAlwaysOn(guildId) ? "QUEUE_ENDED_STAYING" : "QUEUE_ENDED" };
   return { key: "TRACK_UNPLAYABLE", args: [track?.info.title || null] };
 }
 

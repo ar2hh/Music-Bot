@@ -58,6 +58,7 @@
   "UNKNOWN_TITLE": "Titolo sconosciuto",
   "LEFT_EMPTY": "Esco dal canale vocale perché è vuoto.",
   "QUEUE_ENDED": "Esco dal canale vocale perché la coda è terminata.",
+  "QUEUE_ENDED_STAYING": "La coda è finita. La modalità 24/7 è attiva, quindi resto nel canale vocale.",
   "LISTENING_TO_MUSIC": "musica 🎵",
   "PLAYING_MUSIC_IN_SERVERS": "🎵 musica in {0} server",
   "PLAYING_MUSIC_GENERIC": "🎵 musica",

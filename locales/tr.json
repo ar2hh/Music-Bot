@@ -58,6 +58,7 @@
     "UNKNOWN_TITLE": "Bilinmeyen Müzik",
     "LEFT_EMPTY": "Ses kanalı boş olduğu için ayrılıyorum.",
     "QUEUE_ENDED": "Kuyruk bittiği için ses kanalından ayrılıyorum.",
+    "QUEUE_ENDED_STAYING": "Kuyruk bitti. 7/24 modu açık, bu yüzden ses kanalında kalıyorum.",
     "LISTENING_TO_MUSIC": "müzik 🎵",
     "PLAYING_MUSIC_IN_SERVERS": "🎵 {0} sunucuda müzik",
     "PLAYING_MUSIC_GENERIC": "🎵 müzik",

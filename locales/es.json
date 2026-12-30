@@ -58,6 +58,7 @@
     "UNKNOWN_TITLE": "Título Desconocido",
     "LEFT_EMPTY": "Abandonando el canal de voz porque está vacío.",
     "QUEUE_ENDED": "Saliendo del canal de voz porque la lista de reproducción terminó.",
+    "QUEUE_ENDED_STAYING": "La cola ha terminado. El modo 24/7 está activado, así que me quedo en el canal de voz.",
     "LISTENING_TO_MUSIC": "música 🎵",
     "PLAYING_MUSIC_IN_SERVERS": "🎵 música en {0} servidor(es)",
     "PLAYING_MUSIC_GENERIC": "🎵 música",

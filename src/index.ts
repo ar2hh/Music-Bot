@@ -14,6 +14,7 @@ import { cleanUpVoiceStatus, showVoiceStatus, VoiceStatus } from "./discord/voic
 import { registerEvents } from "./events/index.ts";
 import { isAlone } from "./events/voiceStateUpdate.ts";
 import { openHistoryStore, playedEntry } from "./history/store.ts";
+import type { MessageKey } from "./i18n.ts";
 import { createLavalink } from "./lavalink/manager.ts";
 import { startPotRefresher } from "./lavalink/potRefresher.ts";
 import { logger } from "./logger.ts";
@@ -30,6 +31,7 @@ import { openMusicChannels } from "./settings/musicChannels.ts";
 import { openVoiceStatuses } from "./settings/voiceStatuses.ts";
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
+const QUEUE_END_NOTICES: ReadonlySet<MessageKey> = new Set(["QUEUE_ENDED", "QUEUE_ENDED_STAYING"]);
 
 function readConfig(): Config {
   try {
@@ -85,7 +87,7 @@ function wirePlayback(ctx: BotContext, db: Database): void {
     state: ctx.state,
     lifecycle: ctx.lifecycle,
     failures: ctx.failures,
-    notify: (guildId, key, args = []) => playerMessages.sendToPlayerChannel(guildId, ctx.t(key, ...args)),
+    notify: (guildId, key, args = []) => playerMessages.sendToPlayerChannel(guildId, ctx.t(key, ...args), { quiet: QUEUE_END_NOTICES.has(key) }),
     updatePresence: (activeCount) => updatePresence(client.user, ctx.t, activeCount),
     cleanupGuild: (guildId) => void playerMessages.delete(guildId),
     recordPlayed: (guildId, track) => ctx.history.record(playedEntry(guildId, track)),

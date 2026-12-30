@@ -58,6 +58,7 @@
     "UNKNOWN_TITLE": "Unknown Title",
     "LEFT_EMPTY": "Leaving voice channel because it is empty.",
     "QUEUE_ENDED": "Leaving voice channel because the queue finished.",
+    "QUEUE_ENDED_STAYING": "The queue finished. 24/7 mode is on, so I'm staying in the voice channel.",
     "LISTENING_TO_MUSIC": "music 🎵",
     "PLAYING_MUSIC_IN_SERVERS": "🎵 music in {0} server(s)",
     "PLAYING_MUSIC_GENERIC": "🎵 music",

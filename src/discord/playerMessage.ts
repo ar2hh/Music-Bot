@@ -153,15 +153,23 @@ export class PlayerMessages {
   }
 
   // Falls back to the player's text channel so failure notices still land after the embed is gone.
-  // The channel is read before the first await: callers clean the guild up right after calling this.
-  async sendToPlayerChannel(guildId: string, content: string): Promise<void> {
+  #noticeChannel(guildId: string): SendableChannels | undefined {
     const channelId = this.#locations.get(guildId)?.channelId ?? this.deps.manager.getPlayer(guildId)?.textChannelId;
     const channel = channelId ? this.deps.client.channels.cache.get(channelId) : undefined;
-    if (!channel?.isSendable()) return;
+    return channel?.isSendable() ? channel : undefined;
+  }
+
+  // The channel is read before the first await: callers clean the guild up right after calling this.
+  // `quiet` notices say what the panel of a music channel already shows, so they are left out there.
+  async sendToPlayerChannel(guildId: string, content: string, { quiet = false } = {}): Promise<void> {
+    const channel = this.#noticeChannel(guildId);
+    if (!channel) return;
+    const inMusicChannel = this.deps.panels.isMusicChannel(guildId, channel.id);
+    if (quiet && inMusicChannel) return;
     try {
       // Mentions are suppressed: with autoplay the interpolated title can come from a track nobody chose.
       const message = await channel.send({ content, allowedMentions: { parse: [] } });
-      if (this.deps.panels.isMusicChannel(guildId, channel.id)) deleteLater(message, NOTICE_MS);
+      if (inMusicChannel) deleteLater(message, NOTICE_MS);
     } catch (error) {
       logger.debug(`Failed to send player channel message: ${errorMessage(error)}`);
     }

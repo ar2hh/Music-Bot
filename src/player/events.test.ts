@@ -531,7 +531,7 @@ describe("idle destroy", () => {
 
     jest.advanceTimersByTime(IDLE_DESTROY_MS * 2);
     await settle();
-    expect(h.notices).toEqual([{ guildId: GUILD, key: "QUEUE_ENDED" }]);
+    expect(h.notices).toEqual([{ guildId: GUILD, key: "QUEUE_ENDED_STAYING" }]);
     expect(h.cleaned).toEqual([GUILD]);
     expect(h.manager.getPlayer(GUILD)).toBeDefined();
     expect(h.fake.players.has(GUILD)).toBe(true);

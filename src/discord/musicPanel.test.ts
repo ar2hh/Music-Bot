@@ -197,3 +197,17 @@ describe("what was posted while the bot was away", () => {
     expect(store.get(GUILD)?.messageId).toBe(`${CHANNEL}-m1`);
   });
 });
+
+test("quiet notices are left out in the music channel only; others still show there", async () => {
+  const { panels, channel, other, client, harness } = await start(["Now"]);
+  const { state, t, lavalink } = harness.ctx;
+  const messages = new PlayerMessages({ client, manager: lavalink.manager, state, t, panels });
+  harness.player.textChannelId = CHANNEL;
+  await messages.sendToPlayerChannel(GUILD, "queue ended", { quiet: true });
+  expect(channel.posted.size).toBe(0);
+  await messages.sendToPlayerChannel(GUILD, "cannot play this");
+  expect(channel.posted.size).toBe(1);
+  harness.player.textChannelId = other.id;
+  await messages.sendToPlayerChannel(GUILD, "queue ended", { quiet: true });
+  expect(other.posted.size).toBe(1);
+});
