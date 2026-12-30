@@ -6,7 +6,7 @@ import { replyEphemeral } from "../discord/guards.ts";
 import { requesterId } from "../discord/playerCard.ts";
 import { notice } from "../discord/theme.ts";
 import type { MessageKey } from "../i18n.ts";
-import { type ActionResult, skip } from "../player/actions.ts";
+import { type ActionResult, back, skip } from "../player/actions.ts";
 import { type ListenerView, type PlaybackContext, type PlayerAction, resultText, stopPlayback } from "./playbackContext.ts";
 
 export interface VoteView extends ListenerView {
@@ -26,7 +26,7 @@ const ACTIONS: Record<Ballot, PlayerAction> = { skip, stop: stopPlayback };
 // Votes live and die with the player, and count for one play of one song.
 const votes = new WeakMap<Player, Votes>();
 // The skip or stop Lavalink is still working on: a press meanwhile gets its result, not a second one.
-const running = new WeakMap<Player, Promise<ActionResult>>();
+const running = new WeakMap<Player, { ballot: Ballot; work: Promise<ActionResult> }>();
 
 export const votesNeeded = (listeners: number): number => Math.max(1, Math.ceil(listeners / 2));
 
@@ -93,7 +93,7 @@ async function castVote(interaction: VoteView, ctx: PlaybackContext, { player, b
 
 async function runOnce(player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<ActionResult> {
   const work = ACTIONS[ballot](player, ctx);
-  running.set(player, work);
+  running.set(player, { ballot, work });
   try {
     const result = await work;
     if (result.ok) forgetVotes(player);
@@ -103,7 +103,14 @@ async function runOnce(player: Player, ctx: PlaybackContext, ballot: Ballot): Pr
   }
 }
 
+// A stop is not answered by a skip that is still running: it waits for it, then stops.
+async function skipDone(player: Player): Promise<void> {
+  const other = running.get(player);
+  if (other?.ballot === "skip") await other.work.catch(() => {});
+}
+
 async function replyBallot(interaction: VoteView, player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<void> {
+  if (ballot === "stop") await skipDone(player);
   if (!running.has(player)) {
     // Without a next song, skip() refuses by itself.
     const hasNext = player.queue.tracks.length > 0 || ctx.state.isAutoplay(player.guildId);
@@ -111,16 +118,23 @@ async function replyBallot(interaction: VoteView, player: Player, ctx: PlaybackC
     if (voter && !(await castVote(interaction, ctx, { player, ballot, voter }))) return;
   }
   // Looked up again: another vote may have started it while this one was counted.
-  const result = await (running.get(player) ?? runOnce(player, ctx, ballot));
+  const result = await (running.get(player)?.work ?? runOnce(player, ctx, ballot));
   await replyEphemeral(interaction, resultText(ctx.t, result));
 }
 
 export const replySkip = (interaction: VoteView, player: Player, ctx: PlaybackContext): Promise<void> => replyBallot(interaction, player, ctx, "skip");
 export const replyStop = (interaction: VoteView, player: Player, ctx: PlaybackContext): Promise<void> => replyBallot(interaction, player, ctx, "stop");
 
-// For jumping in the queue, which ends the current song without a vote. True when it was refused.
+export const decidesAlone = (interaction: VoteView, player: Player): boolean => voterOf(interaction, player) === undefined;
+
+// For jumping in the queue and going back, which end the current song without a vote. True when it was refused.
 export async function refuseWithoutVote(interaction: VoteView, player: Player, ctx: PlaybackContext): Promise<boolean> {
   if (!voterOf(interaction, player)) return false;
   await replyEphemeral(interaction, ctx.t("VOTE_REQUIRED"));
   return true;
+}
+
+export async function replyBack(interaction: VoteView, player: Player, ctx: PlaybackContext): Promise<void> {
+  if (await refuseWithoutVote(interaction, player, ctx)) return;
+  await replyEphemeral(interaction, resultText(ctx.t, await back(player, ctx)));
 }

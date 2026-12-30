@@ -4,7 +4,7 @@ import { requireAdmin } from "../discord/guards.ts";
 import type { MusicPanels } from "../discord/musicPanel.ts";
 import { safeLinkUrl, type Translate } from "../discord/text.ts";
 import { notice } from "../discord/theme.ts";
-import type { MusicChannelStore } from "../settings/musicChannels.ts";
+import type { MusicChannel, MusicChannelStore } from "../settings/musicChannels.ts";
 import type { Command } from "./index.ts";
 
 const CHANNEL_NAME = "song-requests";
@@ -67,13 +67,20 @@ async function pickChannel(request: SetupRequest, server: SetupServer, ctx: Setu
   return { id: existing ?? (await server.createChannel(CHANNEL_NAME, ctx.t("MUSIC_TOPIC"))) };
 }
 
-// Keeps the posted panel when the channel stays the same, and removes the one in the old channel.
-async function save({ guildId, channelId, banner }: { guildId: string; channelId: string; banner: string | null | undefined }, ctx: SetupContext): Promise<void> {
+// Keeps the posted panel when the channel stays the same.
+function save({ guildId, channelId, banner }: { guildId: string; channelId: string; banner: string | null | undefined }, ctx: SetupContext): void {
   const current = ctx.musicChannels.get(guildId);
   const stays = current?.channelId === channelId;
   const bannerUrl = banner === undefined ? (current?.bannerUrl ?? null) : banner;
   ctx.musicChannels.set({ guildId, channelId, messageId: stays ? current.messageId : null, bannerUrl });
-  if (current && !stays) await ctx.panels.deleteMessage(current);
+}
+
+// Without a player nobody would know why their messages disappear.
+async function undo(guildId: string, before: MusicChannel | undefined, ctx: SetupContext): Promise<void> {
+  ctx.panels.forget(guildId);
+  if (!before) return;
+  ctx.musicChannels.set(before);
+  await ctx.panels.refresh(guildId);
 }
 
 export async function setup(request: SetupRequest, server: SetupServer, ctx: SetupContext): Promise<string> {
@@ -84,8 +91,13 @@ export async function setup(request: SetupRequest, server: SetupServer, ctx: Set
   const channel = await pickChannel(request, server, ctx);
   if ("problem" in channel) return channel.problem;
 
-  await save({ guildId, channelId: channel.id, banner }, ctx);
-  await ctx.panels.refresh(guildId);
+  const before = ctx.musicChannels.get(guildId);
+  save({ guildId, channelId: channel.id, banner }, ctx);
+  if (!(await ctx.panels.refresh(guildId)) || !ctx.musicChannels.get(guildId)?.messageId) {
+    await undo(guildId, before, ctx);
+    return ctx.t("SETUP_FAILED");
+  }
+  if (before && before.channelId !== channel.id) await ctx.panels.deleteMessage(before);
   return `${ctx.t("SETUP_DONE")} <#${channel.id}>`;
 }
 

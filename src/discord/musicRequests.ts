@@ -7,7 +7,7 @@ import type { MessageKey } from "../i18n.ts";
 import { logger } from "../logger.ts";
 import { type ActionContext, enqueue } from "../player/actions.ts";
 import { type Deletable, deleteLater } from "./deleteLater.ts";
-import { type PlayerContext, type PlayerPlace, playerInChannel, searchTracks } from "./guildPlayer.ts";
+import { type PlayerContext, type PlayerPlace, requestSongs } from "./guildPlayer.ts";
 import { isPermitted, lavalinkErrorKey, type MemberRoles, memberRoleIds } from "./guards.ts";
 import type { MusicPanels } from "./musicPanel.ts";
 import { notice as noticeCard } from "./theme.ts";
@@ -77,32 +77,9 @@ const cleanQuery = (content: string): string => content.replace(/\s+/g, " ").tri
 async function queueSong(ctx: MusicRequestContext, place: PlayerPlace, content: string, requester: { id: string }): Promise<Answer> {
   const check = await checkPlaybackQuery(cleanQuery(content));
   if (!check.ok) return { key: check.reason };
-  const target = playerInChannel(ctx, place);
-  if (!target) return { key: "ERROR_SAME_VOICE_CHANNEL" };
-  const { player, created } = target;
-  try {
-    const found = await searchTracks(player, check.query, requester);
-    // Only joins once there is something to play.
-    if (found.tracks.length > 0 && !player.connected) await player.connect();
-    const result = await enqueue(player, found, { requester });
-    if (result.ok) ctx.lifecycle.schedulePlayerUpdate(place.guildId, 0);
-    return result;
-  } finally {
-    // Nothing came of it: a player made for this request does not stay. `connected` turns true too late to tell.
-    if (created && !player.queue.current) await player.destroy().catch(() => {});
-  }
-}
-
-// Per server, one after another: songs queue in the order they were typed.
-const lines = new Map<string, Promise<unknown>>();
-
-function inTurn<T>(guildId: string, run: () => Promise<T>): Promise<T> {
-  const turn = (lines.get(guildId) ?? Promise.resolve()).then(run);
-  const settled = turn.catch(() => {}).finally(() => {
-    if (lines.get(guildId) === settled) lines.delete(guildId);
-  });
-  lines.set(guildId, settled);
-  return turn;
+  const result = await requestSongs(ctx, { place, query: check.query, requester }, (player, found) => enqueue(player, found, { requester }));
+  if (result?.ok) ctx.lifecycle.schedulePlayerUpdate(place.guildId, 0);
+  return result ?? { key: "ERROR_SAME_VOICE_CHANNEL" };
 }
 
 async function answerTo(message: MusicMessage, ctx: MusicRequestContext): Promise<Answer> {
@@ -111,7 +88,7 @@ async function answerTo(message: MusicMessage, ctx: MusicRequestContext): Promis
   if (reason || !voiceChannelId) return { key: reason ?? "NOT_IN_VOICE" };
   const place = { guildId: message.guildId, voiceChannelId, textChannelId: message.channelId };
   try {
-    return await inTurn(message.guildId, () => queueSong(ctx, place, message.content, message.author));
+    return await queueSong(ctx, place, message.content, message.author);
   } catch (error) {
     logger.error("Error in a music channel request:", error);
     return { key: lavalinkErrorKey(error) };

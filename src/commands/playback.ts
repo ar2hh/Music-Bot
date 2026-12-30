@@ -4,7 +4,6 @@ import { replyEphemeral, requirePlayer } from "../discord/guards.ts";
 import { buildPlayerCard } from "../discord/playerCard.ts";
 import { replyQueue } from "../interactions/queue.ts";
 import {
-  back,
   clear,
   cycleLoop,
   nowPlaying,
@@ -15,7 +14,7 @@ import {
 } from "../player/actions.ts";
 import type { Command } from "./index.ts";
 import { type ListenerView, type PlaybackContext, type PlaybackView, type PlayerAction, requireListener, resultText } from "./playbackContext.ts";
-import { replySkip, replyStop, type VoteView } from "./voteSkip.ts";
+import { replyBack, replySkip, replyStop, type VoteView } from "./voteSkip.ts";
 
 interface VolumeView extends ListenerView {
   options: { getInteger(name: string, required: true): number };
@@ -89,7 +88,7 @@ const nowplaying: PlaybackCommand = {
 export const playback = {
   pause: actionCommand("pause", "Pauses or resumes playback.", togglePause),
   skip: votedCommand("skip", "Skips the current song.", replySkip),
-  back: actionCommand("back", "Goes back to the previous song.", back),
+  back: votedCommand("back", "Goes back to the previous song.", replyBack),
   stop: votedCommand("stop", "Stops playback and clears the queue.", replyStop),
   shuffle: actionCommand("shuffle", "Shuffles the queue.", shuffle, true),
   loop: actionCommand("loop", "Toggle loop mode for the current track or queue.", cycleLoop),

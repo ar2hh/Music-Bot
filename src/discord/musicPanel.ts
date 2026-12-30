@@ -14,6 +14,8 @@ const REFRESH_DELAY_MS = 500;
 const REPOST_DELAY_MS = 3000;
 const REPOST_WINDOW_MS = 10 * 60_000;
 const MAX_REPOSTS = 5;
+const RETRY_MS = 15_000;
+const MAX_RETRIES = 5;
 // Discord gives and deletes at most 100 messages at a time; this is up to 1000.
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
@@ -48,7 +50,8 @@ async function deleteAfter(channel: GuildTextBasedChannel, messageId: string): P
 export class MusicPanels {
   readonly #timers = new Map<string, ReturnType<typeof setTimeout>>();
   // One edit or post at a time per server, or two posts could both become the panel.
-  readonly #work = new Map<string, Promise<void>>();
+  readonly #work = new Map<string, Promise<boolean>>();
+  readonly #failures = new Map<string, number>();
   // What each panel shows, to leave out edits that change nothing.
   readonly #shown = new Map<string, string>();
   readonly #reposts = new Map<string, number[]>();
@@ -80,21 +83,36 @@ export class MusicPanels {
     for (const { guildId } of this.deps.store.list()) this.schedule(guildId, 0);
   }
 
-  // Never rejects; a failure is logged and the next change tries again.
-  refresh(guildId: string): Promise<void> {
+  // Never rejects: false when it failed, and then it is tried again.
+  refresh(guildId: string): Promise<boolean> {
     return this.#inTurn(guildId, () => this.#sync(guildId));
   }
 
-  #inTurn(guildId: string, work: () => Promise<void>): Promise<void> {
-    const previous = this.#work.get(guildId) ?? Promise.resolve();
+  #inTurn(guildId: string, work: () => Promise<void>): Promise<boolean> {
+    const previous = this.#work.get(guildId) ?? Promise.resolve(true);
     const next = previous
       .then(work)
-      .catch((error: unknown) => logger.warn(`Could not update the music channel in guild ${guildId}: ${error instanceof Error ? error.message : String(error)}`))
+      .then(() => {
+        this.#failures.delete(guildId);
+        return true;
+      })
+      .catch((error: unknown) => {
+        logger.warn(`Could not update the music channel in guild ${guildId}: ${error instanceof Error ? error.message : String(error)}`);
+        this.#retry(guildId);
+        return false;
+      })
       .finally(() => {
         if (this.#work.get(guildId) === next) this.#work.delete(guildId);
       });
     this.#work.set(guildId, next);
     return next;
+  }
+
+  // After the last song no change would come to put it right.
+  #retry(guildId: string): void {
+    const failures = (this.#failures.get(guildId) ?? 0) + 1;
+    this.#failures.set(guildId, failures);
+    if (failures <= MAX_RETRIES && !this.#timers.has(guildId)) this.schedule(guildId, RETRY_MS * failures);
   }
 
   #render({ guildId, bannerUrl }: MusicChannel): CardMessage {
@@ -180,6 +198,7 @@ export class MusicPanels {
     this.#timers.delete(guildId);
     this.#shown.delete(guildId);
     this.#reposts.delete(guildId);
+    this.#failures.delete(guildId);
     this.deps.store.remove(guildId);
   }
 

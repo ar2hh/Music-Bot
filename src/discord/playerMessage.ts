@@ -95,8 +95,8 @@ export class PlayerMessages {
     const channel = this.deps.client.channels.cache.get(location.channelId);
     if (!channel?.isTextBased()) return;
     try {
-      const message = channel.messages.cache.get(location.messageId) ?? (await channel.messages.fetch(location.messageId));
-      await message.edit(this.#render(player, track));
+      // By id: fetching it first needs a permission the bot may not have.
+      await channel.messages.edit(location.messageId, this.#render(player, track));
     } catch (error) {
       this.#editFailed(guildId, location, error);
     }
@@ -116,9 +116,6 @@ export class PlayerMessages {
     const channel = this.deps.client.channels.cache.get(location.channelId);
     if (!channel?.isTextBased()) return;
     // The message may already be gone (deleted by hand); nothing to do then.
-    await channel.messages
-      .fetch(location.messageId)
-      .then((message) => message.delete())
-      .catch(() => {});
+    await channel.messages.delete(location.messageId).catch(() => {});
   }
 }

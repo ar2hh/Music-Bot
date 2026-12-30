@@ -3,10 +3,11 @@ import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlayerAction, resultText } from "../commands/playbackContext.ts";
 import { replaySong } from "../commands/queueEdit.ts";
 import { seekBy } from "../commands/seek.ts";
-import { replySkip, replyStop, type VoteView } from "../commands/voteSkip.ts";
+import { decidesAlone, replyBack, replySkip, replyStop, type VoteView } from "../commands/voteSkip.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import { renewMenu } from "../discord/playerCard.ts";
-import { back, clear, cycleLoop, setVolume, shuffle, toggleAutoplay, togglePause } from "../player/actions.ts";
+import { clear, cycleLoop, setVolume, shuffle, toggleAutoplay, togglePause } from "../player/actions.ts";
+import { currentPosition } from "../player/progress.ts";
 import type { ComponentHandler } from "./index.ts";
 import { replyQueue } from "./queue.ts";
 
@@ -31,8 +32,16 @@ const changeVolume =
   (player, ctx) =>
     setVolume(player, ctx, player.volume + step);
 
+// Past the end the next song starts, so there it is a skip.
+const replyForward: Press = (interaction, player, ctx) => {
+  const info = player.queue.current?.info;
+  const endsSong = !!info && !info.isStream && currentPosition(player) + SEEK_STEP_MS >= info.duration;
+  if (endsSong && !decidesAlone(interaction, player)) return replySkip(interaction, player, ctx);
+  return answer(seekBy(SEEK_STEP_MS))(interaction, player, ctx);
+};
+
 const BUTTONS = new Map<string, Press>([
-  ["back", answer(back)],
+  ["back", replyBack],
   ["playpause", answer(togglePause)],
   ["skip", replySkip],
   ["stop", replyStop],
@@ -46,7 +55,7 @@ const BUTTONS = new Map<string, Press>([
   ["volumedown", answer(changeVolume(-VOLUME_STEP))],
   ["volumeup", answer(changeVolume(VOLUME_STEP))],
   ["rewind", answer(seekBy(-SEEK_STEP_MS))],
-  ["forward", answer(seekBy(SEEK_STEP_MS))],
+  ["forward", replyForward],
 ]);
 
 export async function handlePlayerButton(interaction: PlayerButtonView, ctx: PlaybackContext): Promise<void> {

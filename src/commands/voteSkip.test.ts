@@ -189,3 +189,42 @@ test("jumping in the queue is refused where a skip needs votes", async () => {
   await handleQueueComponent(interactionOf(ANN, [ANN, BOB], false, "queue:select"), h.ctx);
   await waitUntil(() => current(h) === "Song C");
 });
+
+test("a stop pressed during a skip stops the music", async () => {
+  const h = await start();
+  const skip = h.player.skip.bind(h.player);
+  h.player.skip = async (...args) => {
+    await Bun.sleep(30);
+    return skip(...args);
+  };
+  const skipping = press(h, ANN, [ANN], { button: true });
+  await Bun.sleep(5);
+  expect(await press(h, ANN, [ANN], { action: "stop" })).toEqual([ephemeralReply(h.ctx.t("STOPPED_PLAYBACK"))]);
+  await skipping;
+  expect(h.ctx.lavalink.manager.getPlayer(h.player.guildId)).toBeUndefined();
+});
+
+describe("ways around the vote", () => {
+  async function pressButton(h: PlayerHarness, action: string, people: readonly string[]) {
+    const interaction = interactionOf(ANN, people, false, `player:${action}`);
+    await handlePlayerButton(interaction, h.ctx);
+    return interaction.calls[0]?.options.content;
+  }
+
+  test("going back needs the right to skip alone", async () => {
+    const h = await start();
+    expect(await pressButton(h, "back", [ANN, BOB, CAT])).toBe(h.ctx.t("VOTE_REQUIRED"));
+    expect(await pressButton(h, "back", [ANN, BOB])).toBe(h.ctx.t("NO_PREVIOUS_SONG"));
+  });
+
+  test("forward moves the song, and counts as a skip where it would end it", async () => {
+    const h = await start();
+    const people = [ANN, BOB, CAT];
+    await h.player.pause();
+    await h.player.seek(100_000);
+    expect(await pressButton(h, "forward", people)).toBe("⏩ Moved to **1:50**.");
+    await h.player.seek(175_000);
+    expect(await pressButton(h, "forward", people)).toContain("wants to skip **Song A**: 1 of 2 votes");
+    expect(current(h)).toBe("Song A");
+  });
+});

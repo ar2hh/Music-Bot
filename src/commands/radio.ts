@@ -1,7 +1,7 @@
 import { InteractionContextType, SlashCommandBuilder } from "discord.js";
-import type { Player, Track } from "lavalink-client";
+import type { Player } from "lavalink-client";
 import type { Config } from "../config.ts";
-import { type PlayerContext, playerInChannel, type SlashRequest, searchTracks, showPlayer, withLavalinkErrors } from "../discord/guildPlayer.ts";
+import { inTurn, type PlayerContext, playerInChannel, type PlayerPlace, requestSongs, type SlashRequest, showPlayer, withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { replyEphemeral } from "../discord/guards.ts";
 import { type CardMessage, notice } from "../discord/theme.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
@@ -11,6 +11,11 @@ import type { Command } from "./index.ts";
 
 type RadioRequest = Omit<SlashRequest<CardMessage>, "options"> & { options: { getString(name: string): string | null } };
 type RadioContext = PlayerContext & ActionContext & { config: Pick<Config, "defaultVolume" | "autoplayTargetCount"> };
+
+interface Started {
+  player: Player;
+  result: ActionResult;
+}
 
 // The song to look for, undefined to go on from the current one, or why there is no radio.
 async function radioQuery(interaction: RadioRequest, ctx: RadioContext): Promise<{ query?: string } | { refusal: MessageKey }> {
@@ -22,17 +27,20 @@ async function radioQuery(interaction: RadioRequest, ctx: RadioContext): Promise
   return { query: check?.query };
 }
 
-async function queueSong(player: Player, query: string, requester: { id: string }): Promise<ActionResult<{ tracks: Track[] }>> {
-  if (!player.connected) await player.connect();
-  const { tracks } = await searchTracks(player, query, requester);
-  return enqueue(player, { loadType: "search", tracks: tracks.slice(0, 1), playlist: null }, { requester });
-}
-
-async function run(interaction: RadioRequest, ctx: RadioContext, player: Player, query: string | undefined): Promise<ActionResult> {
+// Goes on from the current song, or from the one that was named.
+function run(interaction: RadioRequest, ctx: RadioContext, place: PlayerPlace, query: string | undefined): Promise<Started | undefined> {
   const target = ctx.config.autoplayTargetCount;
-  if (query === undefined) return startRadio(player, ctx, { target });
-  const queued = await queueSong(player, query, interaction.user);
-  return queued.ok ? startRadio(player, ctx, { target, song: queued.tracks[0] }) : queued;
+  const requester = interaction.user;
+  if (query !== undefined) {
+    return requestSongs(ctx, { place, query, requester }, async (player, { tracks }) => {
+      const queued = await enqueue(player, { loadType: "search", tracks: tracks.slice(0, 1), playlist: null }, { requester });
+      return { player, result: queued.ok ? await startRadio(player, ctx, { target, song: queued.tracks[0] }) : queued };
+    });
+  }
+  return inTurn(place.guildId, async () => {
+    const player = playerInChannel(ctx, place)?.player;
+    return player && { player, result: await startRadio(player, ctx, { target }) };
+  });
 }
 
 export async function radio(interaction: RadioRequest, ctx: RadioContext): Promise<void> {
@@ -47,13 +55,12 @@ export async function radio(interaction: RadioRequest, ctx: RadioContext): Promi
     return;
   }
   await interaction.deferReply();
-  const target = playerInChannel(ctx, { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId });
-  if (!target) {
+  const done = await run(interaction, ctx, { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId }, request.query);
+  if (!done) {
     await interaction.editReply(notice(ctx.t("ERROR_SAME_VOICE_CHANNEL")));
     return;
   }
-  const { player } = target;
-  const result = await run(interaction, ctx, player, request.query);
+  const { player, result } = done;
   await interaction.editReply(notice(ctx.t(result.key, ...(result.args ?? []))));
   if (player.queue.current) await showPlayer(ctx, player, interaction.channelId);
 }

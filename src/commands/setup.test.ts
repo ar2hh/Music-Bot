@@ -18,13 +18,20 @@ function start(server: Partial<SetupServer> = {}) {
   db = openDatabase(":memory:");
   const musicChannels = openMusicChannels(db);
   const log: string[] = [];
+  // Whether Discord takes the panel.
+  const posts = { work: true };
   const panels = {
     forget: (guildId: string) => {
       log.push("forget");
       musicChannels.remove(guildId);
     },
     deleteMessage: ({ messageId }: MusicChannel) => Promise.resolve(void log.push(`delete ${messageId}`)),
-    refresh: () => Promise.resolve(void log.push("refresh")),
+    refresh: () => {
+      log.push("refresh");
+      const entry = musicChannels.get(GUILD);
+      if (posts.work && entry) musicChannels.setMessage(GUILD, entry.channelId, entry.messageId ?? "posted");
+      return Promise.resolve(posts.work);
+    },
   };
   const full: SetupServer = {
     hasChannel: () => true,
@@ -37,7 +44,7 @@ function start(server: Partial<SetupServer> = {}) {
     ...server,
   };
   const run = (request: Partial<SetupRequest> = {}) => setup({ guildId: GUILD, off: false, ...request }, full, { t, musicChannels, panels });
-  return { run, log, get: () => musicChannels.get(GUILD), post: (id: string, channel: string) => musicChannels.setMessage(GUILD, channel, id) };
+  return { run, log, posts, get: () => musicChannels.get(GUILD), post: (id: string, channel: string) => musicChannels.setMessage(GUILD, channel, id) };
 }
 
 describe("/setup", () => {
@@ -49,7 +56,7 @@ describe("/setup", () => {
     const picked = start();
     expect(await picked.run({ channelId: "5" })).toBe(`${t("SETUP_DONE")} <#5>`);
     expect(picked.log).toEqual(["refresh"]);
-    expect(picked.get()).toEqual({ guildId: GUILD, channelId: "5", messageId: null, bannerUrl: null });
+    expect(picked.get()).toEqual({ guildId: GUILD, channelId: "5", messageId: "posted", bannerUrl: null });
   });
 
   test("again without options keeps the channel, unless it is gone", async () => {
@@ -61,7 +68,7 @@ describe("/setup", () => {
     expect(get()).toMatchObject({ channelId: "5", messageId: "m1" });
     exists = false;
     await run();
-    expect(get()).toMatchObject({ channelId: "new", messageId: null });
+    expect(get()).toMatchObject({ channelId: "new", messageId: "posted" });
     expect(log.filter((entry) => entry.startsWith("create"))).toHaveLength(1);
   });
 
@@ -71,7 +78,7 @@ describe("/setup", () => {
     post("m1", "5");
     await run({ channelId: "6" });
     expect(log).toContain("delete m1");
-    expect(get()).toEqual({ guildId: GUILD, channelId: "6", messageId: null, bannerUrl: "https://img.example/a.png" });
+    expect(get()).toEqual({ guildId: GUILD, channelId: "6", messageId: "posted", bannerUrl: "https://img.example/a.png" });
   });
 
   test("the picture can be changed, removed and must be a link", async () => {
@@ -99,6 +106,20 @@ describe("/setup", () => {
     expect(await run({ off: true })).toBe(t("SETUP_OFF"));
     expect(log.slice(-2)).toEqual(["forget", "delete m1"]);
     expect(get()).toBeUndefined();
+  });
+});
+
+describe("/setup that fails or ends", () => {
+  test("a panel Discord refuses changes nothing", async () => {
+    const { run, get, posts } = start();
+    posts.work = false;
+    expect(await run({ channelId: "5" })).toBe(t("SETUP_FAILED"));
+    expect(get()).toBeUndefined();
+    posts.work = true;
+    await run({ channelId: "5" });
+    posts.work = false;
+    expect(await run({ banner: "https://img.example/refused.png" })).toBe(t("SETUP_FAILED"));
+    expect(get()).toEqual({ guildId: GUILD, channelId: "5", messageId: "posted", bannerUrl: null });
   });
 
   test("is for administrators", () => {

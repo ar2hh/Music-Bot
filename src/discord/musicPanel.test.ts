@@ -111,7 +111,7 @@ describe("the player message in other channels", () => {
     const { state, t, lavalink } = harness.ctx;
     const messages = new PlayerMessages({ client, manager: lavalink.manager, state, t, panels });
     await messages.send(other as never, harness.player);
-    const failWith = (error: Error) => Object.assign(other.messages, { fetch: () => Promise.reject(error) });
+    const failWith = (error: Error) => Object.assign(other.messages, { edit: () => Promise.reject(error) });
     failWith(new Error("Service Unavailable"));
     await messages.update(GUILD);
     expect(messages.has(GUILD)).toBe(true);
@@ -199,4 +199,12 @@ test("the panel shows the bot's picture when idle and the song when playing", as
   const shown = JSON.stringify([...playing.channel.posted.values()]);
   expect(shown).toContain("### Now");
   expect(shown).toContain("2 songs");
+});
+
+test("a refresh that failed says so, and one that worked does too", async () => {
+  const { panels, channel } = await start();
+  channel.beforeSend = () => Promise.reject(new Error("Service Unavailable"));
+  expect(await panels.refresh(GUILD)).toBe(false);
+  channel.beforeSend = () => Promise.resolve();
+  expect(await panels.refresh(GUILD)).toBe(true);
 });

@@ -62,6 +62,14 @@ describe("SongSuggestions saves searches", () => {
     expect(searched).toHaveLength(3);
   });
 
+  test("a source the node does not have is no reason to pause for everyone", async () => {
+    const { find, searched, reply } = source();
+    reply.run = () => Promise.reject(new Error("Lavalink Node has not 'deezer' enabled"));
+    await find("first");
+    await find("second");
+    expect(searched).toHaveLength(2);
+  });
+
   test("a slow search is not waited for, but its answer is kept", async () => {
     const { find, searched, reply } = source();
     reply.run = (query) => Bun.sleep(70).then(() => [song(query)]);
@@ -111,7 +119,7 @@ describe("suggestSongs", () => {
   });
 
   test("does not search for a link, a letter or two, or someone without the role", async () => {
-    for (const text of ["https://youtu.be/x", "www.youtube.com/x", "ytsearch:song", "so", " "]) expect(await ask(text)).toEqual({ choices: [], searches: 0 });
+    for (const text of ["https://youtu.be/x", "www.youtube.com/x", "ytsearch:song", "deezer: song", "so", " "]) expect(await ask(text)).toEqual({ choices: [], searches: 0 });
     expect(await ask("song", { allowedRoles: ["1"] })).toEqual({ choices: [], searches: 0 });
   });
 

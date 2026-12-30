@@ -32,7 +32,12 @@ function parseUrlToken(token: string): URL | null {
   return null;
 }
 
+// lavalink-client drops prefixes such as "ytsearch:" and "link:" in front of an address and loads what is left.
+const PREFIXED = /^[a-z][a-z0-9+.-]*:(?!\/\/)(.+)$/i;
+
 async function isTokenAllowed(token: string): Promise<boolean> {
+  const behindPrefix = PREFIXED.exec(stripToken(token))?.[1];
+  if (behindPrefix && !(await isTokenAllowed(behindPrefix))) return false;
   const url = parseUrlToken(token);
   if (!url) return true;
   if (BLOCKED_PROTOCOLS.has(url.protocol)) return false;
@@ -41,7 +46,6 @@ async function isTokenAllowed(token: string): Promise<boolean> {
 }
 
 async function isQueryAllowed(query: string): Promise<boolean> {
-  if (hasSearchPrefix(query)) return true;
   for (const token of query.match(/\S+/g) ?? []) {
     if (!(await isTokenAllowed(token))) return false;
   }

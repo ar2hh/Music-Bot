@@ -1,6 +1,7 @@
 // Song suggestions while someone types /play. Discord asks on every pause in typing, so most of those questions are
 // answered without a search: YouTube slows down or blocks servers that search too much, and then nothing plays.
 import { PermissionFlagsBits } from "discord.js";
+import { DefaultSources } from "lavalink-client";
 import type { HistoryStore } from "../history/store.ts";
 import type { Lavalink } from "../lavalink/manager.ts";
 import { logger } from "../logger.ts";
@@ -99,6 +100,8 @@ export class SongSuggestions {
         return songs;
       })
       .catch((error: unknown) => {
+        // lavalink-client refuses these itself, without asking anyone.
+        if (error instanceof Error && error.message.startsWith("Lavalink Node has not")) return [];
         this.#restUntil = this.now() + REST_MS;
         logger.debug(`Song suggestions pause for ${REST_MS / MINUTE_MS} minutes: ${error instanceof Error ? error.message : String(error)}`);
         return [];
@@ -152,7 +155,10 @@ function playedHere(history: Pick<HistoryStore, "list">, guildId: string, key: s
   return played.filter((song) => includesWords(song, key));
 }
 
-const isLinkOrTooShort = (text: string): boolean => text.length < MIN_LENGTH || text.length > MAX_LENGTH || /^[a-z]+:\/\/|^www\.|^[a-z]+search:/i.test(text);
+// "deezer: song" asks for a source by name, which the node may not have.
+const hasSourcePrefix = (text: string): boolean => Object.hasOwn(DefaultSources, (/^([a-z ]+):/i.exec(text)?.[1] ?? "").trim().toLowerCase());
+
+const isLinkOrTooShort = (text: string): boolean => text.length < MIN_LENGTH || text.length > MAX_LENGTH || /^[a-z]+:\/\/|^www\.|^[a-z]+search:/i.test(text) || hasSourcePrefix(text);
 
 const suggestions = new SongSuggestions();
 

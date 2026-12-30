@@ -157,6 +157,7 @@
     "SETUP_NOT_SET": "Bu sunucunun müzik kanalı yok. Oluşturmak için `/setup` kullanın.",
     "SETUP_MISSING_PERMISSIONS": "❌ Önce şu izinlere ihtiyacım var:",
     "SETUP_BANNER_INVALID": "❌ Bu bir görsel bağlantısı değil. https:// ile başlamalı",
+    "SETUP_FAILED": "❌ Oynatıcıyı oraya gönderemedim, bu yüzden hiçbir şey değişmedi. O kanaldaki izinlerimi ve görsel bağlantısını kontrol edin.",
     "HELP_TITLE": "{0} komutları",
     "HELP_INTRO": "Bir ses kanalına girin ve başlamak için `/play` kullanın.",
     "HELP_PLAY": "**Çalma**\n`/play` şarkı, bağlantı veya çalma listesi çalar\n`/search` seçebileceğiniz sonuçları gösterir\n`/radio` benzer şarkılarla devam eder\n`/pause` `/skip` `/back` `/stop` müziği kontrol eder\n`/seek` `/replay` bir noktaya gider veya baştan başlatır",

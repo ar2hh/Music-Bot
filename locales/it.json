@@ -157,6 +157,7 @@
   "SETUP_NOT_SET": "Questo server non ha un canale musicale. Usa `/setup` per crearlo.",
   "SETUP_MISSING_PERMISSIONS": "❌ Prima mi servono questi permessi:",
   "SETUP_BANNER_INVALID": "❌ Non è il link di un'immagine. Deve iniziare con https://",
+  "SETUP_FAILED": "❌ Non sono riuscito a pubblicare il player lì, quindi non è cambiato nulla. Controlla i miei permessi in quel canale e il link dell'immagine.",
   "HELP_TITLE": "Comandi di {0}",
   "HELP_INTRO": "Entra in un canale vocale e usa `/play` per iniziare.",
   "HELP_PLAY": "**Riproduzione**\n`/play` riproduce un brano, un link o una playlist\n`/search` mostra i risultati tra cui scegliere\n`/radio` continua con brani simili\n`/pause` `/skip` `/back` `/stop` controllano la musica\n`/seek` `/replay` vanno a un punto o ricominciano",

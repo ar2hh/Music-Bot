@@ -102,3 +102,60 @@ export async function withLavalinkErrors(
     await replyLavalinkError(interaction, error, ctx);
   }
 }
+
+const lines = new Map<string, Promise<unknown>>();
+
+// Requests of a server run one after another: songs queue in the order they were asked for, and a request that finds
+// nothing cannot take the player away from the next one.
+export function inTurn<T>(guildId: string, run: () => Promise<T>): Promise<T> {
+  const turn = (lines.get(guildId) ?? Promise.resolve()).then(run);
+  const settled = turn.catch(() => {}).finally(() => {
+    if (lines.get(guildId) === settled) lines.delete(guildId);
+  });
+  lines.set(guildId, settled);
+  return turn;
+}
+
+const ENDING_CHECK_MS = 100;
+const MAX_ENDING_CHECKS = 30;
+const isEnding = (player: Player | undefined): boolean => player?.getData<boolean>("internal_destroystatus") === true;
+
+// A player that is being stopped still counts as the guild's player for a moment, and takes songs it will never play.
+async function livePlayer(ctx: PlayerContext, place: PlayerPlace): Promise<ReturnType<typeof playerInChannel>> {
+  for (let i = 0; i < MAX_ENDING_CHECKS && isEnding(ctx.lavalink.manager.getPlayer(place.guildId)); i++) await Bun.sleep(ENDING_CHECK_MS);
+  return playerInChannel(ctx, place);
+}
+
+export interface SongRequest {
+  place: PlayerPlace;
+  query: string;
+  requester: TrackRequester;
+}
+
+// Nothing came of it: a player made for a request does not stay. `connected` turns true too late to tell.
+async function dropUnused({ player, created }: { player: Player; created: boolean }): Promise<void> {
+  const { current, tracks } = player.queue;
+  if (created && !current && tracks.length === 0) await player.destroy().catch(() => {});
+}
+
+// Searches, joins and hands both to `use`. Undefined: the bot sits in another voice channel.
+export function requestSongs<T>(ctx: PlayerContext, { place, query, requester }: SongRequest, use: (player: Player, found: TrackSearch) => Promise<T>): Promise<T | undefined> {
+  const isLive = (player: Player): boolean => !isEnding(player) && ctx.lavalink.manager.getPlayer(place.guildId) === player;
+  return inTurn(place.guildId, async () => {
+    let target = await livePlayer(ctx, place);
+    if (!target) return undefined;
+    let used = target;
+    try {
+      const found = await searchTracks(used.player, query, requester);
+      // Someone may have stopped the bot during the search.
+      if (!isLive(used.player)) target = await livePlayer(ctx, place);
+      if (!target) return undefined;
+      used = target;
+      // Only joins once there is something to play.
+      if (found.tracks.length > 0 && !used.player.connected) await used.player.connect();
+      return await use(used.player, found);
+    } finally {
+      await dropUnused(used);
+    }
+  });
+}
