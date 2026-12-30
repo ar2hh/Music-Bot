@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { InteractionUpdateOptions } from "discord.js";
+import type { CardMessage } from "../discord/theme.ts";
+import { readCard } from "../testing/cards.ts";
 import { translator } from "../discord/text.ts";
 import type { Database } from "bun:sqlite";
 import { openDatabase } from "../db.ts";
@@ -37,21 +38,16 @@ function historyOf(count: number): HistoryStore {
 }
 
 function stub(customId: string, guildId: string | null = GUILD) {
-  const updates: InteractionUpdateOptions[] = [];
+  const updates: CardMessage[] = [];
   return {
     updates,
     customId,
     guildId,
-    update: (options: InteractionUpdateOptions) => {
+    update: (options: CardMessage) => {
       updates.push(options);
       return Promise.resolve();
     },
   };
-}
-
-function footerOf(options: InteractionUpdateOptions | undefined): string | undefined {
-  const [embed] = options?.embeds ?? [];
-  return embed && "toJSON" in embed ? embed.toJSON().footer?.text : undefined;
 }
 
 describe("history page buttons", () => {
@@ -59,7 +55,7 @@ describe("history page buttons", () => {
     const interaction = stub("history:next:2");
     await handleHistoryComponent(interaction, { history: historyOf(25), t });
     expect(interaction.updates).toHaveLength(1);
-    expect(footerOf(interaction.updates[0])).toBe("Page 2/3 • 25 saved");
+    expect(readCard(interaction.updates[0]).footer).toBe("Page 2/3 • 25 saved");
   });
 
   test("ignore a malformed page and a missing guild", async () => {

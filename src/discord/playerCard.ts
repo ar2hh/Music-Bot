@@ -1,11 +1,11 @@
 // The player as a card: in the music channel, where /play was used and in /nowplaying.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MediaGalleryBuilder, StringSelectMenuBuilder } from "discord.js";
+import { ActionRowBuilder, type ButtonBuilder, MediaGalleryBuilder, StringSelectMenuBuilder } from "discord.js";
 import type { Player, RepeatMode, Track } from "lavalink-client";
 import type { MessageKey } from "../i18n.ts";
 import { progressLine, type ProgressView } from "../player/progress.ts";
 import { coverColor } from "./coverColor.ts";
 import { escapeTruncated, markdownLink, type Translate, truncateText } from "./text.ts";
-import { addWithPicture, card, type CardMessage, cardMessage, COLORS, divider, icon, type IconName, line, plain } from "./theme.ts";
+import { addWithPicture, buttonRow, card, type CardMessage, cardMessage, COLORS, divider, icon, iconButton, type IconName, line, plain } from "./theme.ts";
 
 const TITLE_LENGTH = 200;
 const ARTIST_LENGTH = 100;
@@ -44,9 +44,7 @@ function details(player: PlayerView, track: Track, { t, autoplay }: PlayerLook):
   return parts.filter(Boolean).join("  •  ");
 }
 
-const button = (action: string, name: IconName): ButtonBuilder => new ButtonBuilder().setCustomId(`player:${action}`).setEmoji(icon(name)).setStyle(ButtonStyle.Secondary);
-
-const row = (...buttons: ButtonBuilder[]): ActionRowBuilder<ButtonBuilder> => new ActionRowBuilder<ButtonBuilder>().addComponents(buttons);
+const button = (action: string, name: IconName): ButtonBuilder => iconButton(`player:${action}`, name);
 
 const MENU_USES = "menuUses";
 
@@ -82,8 +80,8 @@ export function buildPlayerCard(player: PlayerView, track: Track, look: PlayerLo
   container
     .addSeparatorComponents(divider())
     .addActionRowComponents(
-      row(button("back", "back"), button("playpause", player.paused ? "play" : "pause"), button("skip", "skip"), button("stop", "stop"), button("queue", "queue")),
-      row(button("rewind", "rewind"), button("forward", "forward"), button("volumedown", "volumedown"), button("volumeup", "volumeup")),
+      buttonRow(button("back", "back"), button("playpause", player.paused ? "play" : "pause"), button("skip", "skip"), button("stop", "stop"), button("queue", "queue")),
+      buttonRow(button("rewind", "rewind"), button("forward", "forward"), button("volumedown", "volumedown"), button("volumeup", "volumeup")),
     )
     .addActionRowComponents(moreMenu(player, look));
   return cardMessage(container);

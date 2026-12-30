@@ -3,14 +3,13 @@ import type { Player, Track } from "lavalink-client";
 import type { Config } from "../config.ts";
 import { type PlayerContext, playerInChannel, type SlashRequest, searchTracks, showPlayer, withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { replyEphemeral } from "../discord/guards.ts";
+import { type CardMessage, notice } from "../discord/theme.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
 import type { MessageKey } from "../i18n.ts";
 import { type ActionContext, type ActionResult, enqueue, radio as startRadio } from "../player/actions.ts";
 import type { Command } from "./index.ts";
 
-// The reply is public and quotes a track title: no title may ping anyone.
-type RadioEdit = { content: string; allowedMentions?: { parse: [] } };
-type RadioRequest = Omit<SlashRequest<RadioEdit>, "options"> & { options: { getString(name: string): string | null } };
+type RadioRequest = Omit<SlashRequest<CardMessage>, "options"> & { options: { getString(name: string): string | null } };
 type RadioContext = PlayerContext & ActionContext & { config: Pick<Config, "defaultVolume" | "autoplayTargetCount"> };
 
 // The song to look for, undefined to go on from the current one, or why there is no radio.
@@ -50,12 +49,12 @@ export async function radio(interaction: RadioRequest, ctx: RadioContext): Promi
   await interaction.deferReply();
   const target = playerInChannel(ctx, { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId });
   if (!target) {
-    await interaction.editReply({ content: ctx.t("ERROR_SAME_VOICE_CHANNEL") });
+    await interaction.editReply(notice(ctx.t("ERROR_SAME_VOICE_CHANNEL")));
     return;
   }
   const { player } = target;
   const result = await run(interaction, ctx, player, request.query);
-  await interaction.editReply({ content: ctx.t(result.key, ...(result.args ?? [])), allowedMentions: { parse: [] } });
+  await interaction.editReply(notice(ctx.t(result.key, ...(result.args ?? []))));
   if (player.queue.current) await showPlayer(ctx, player, interaction.channelId);
 }
 

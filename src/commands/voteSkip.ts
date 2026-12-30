@@ -4,6 +4,7 @@ import { PermissionFlagsBits } from "discord.js";
 import type { LavalinkManager, Player } from "lavalink-client";
 import { replyEphemeral } from "../discord/guards.ts";
 import { requesterId } from "../discord/playerCard.ts";
+import { notice } from "../discord/theme.ts";
 import type { MessageKey } from "../i18n.ts";
 import { type ActionResult, skip } from "../player/actions.ts";
 import { type ListenerView, type PlaybackContext, type PlayerAction, resultText, stopPlayback } from "./playbackContext.ts";
@@ -86,7 +87,7 @@ async function castVote(interaction: VoteView, ctx: PlaybackContext, { player, b
   }
   // Public, so the others know there is a vote; it pings nobody.
   const text = ctx.t(VOTE_KEYS[ballot], player.queue.current?.info.title || null, count, needed);
-  await interaction.reply({ content: `🗳️ <@${userId}> ${text}`, allowedMentions: { parse: [] } });
+  await interaction.reply(notice(`🗳️ <@${userId}> ${text}`));
   return false;
 }
 

@@ -1,24 +1,15 @@
 // The paginated queue message (/queue and the player's queue button), its page buttons and its track picker.
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
-  type InteractionReplyOptions,
-  type InteractionUpdateOptions,
-  MessageFlags,
-  type StringSelectMenuBuilder,
-} from "discord.js";
+import { ActionRowBuilder, type InteractionReplyOptions, type InteractionUpdateOptions, type StringSelectMenuBuilder } from "discord.js";
 import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlaybackView, resultText } from "../commands/playbackContext.ts";
 import { refuseWithoutVote, type VoteView } from "../commands/voteSkip.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import { escapeTruncated, type Translate } from "../discord/text.ts";
+import { type CardMessage, notice, pageCard, pageRow, privately } from "../discord/theme.ts";
 import { createTrackSelectMenu } from "../discord/trackSelectMenu.ts";
 import { type ActionResult, jumpTo, type Page, queuePage } from "../player/actions.ts";
 import type { ComponentHandler } from "./index.ts";
 
-const COLOR = 0x0099ff;
 const TITLE_LENGTH = 45;
 const ARTIST_LENGTH = 20;
 const PAGE_ACTIONS = new Set(["first", "prev", "next", "last"]);
@@ -27,55 +18,33 @@ interface QueueItem {
   info: { title: string; author?: string };
 }
 
-type QueueRow = ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>;
-
-export interface QueueMessage {
-  content?: string;
-  embeds: EmbedBuilder[];
-  components: QueueRow[];
-}
-
 function trackLine(track: QueueItem, position: number): string {
   const title = escapeTruncated(track.info.title, TITLE_LENGTH);
-  return `${position}. ${title} — ${escapeTruncated(track.info.author ?? "", ARTIST_LENGTH)}`;
+  return `${position}. **${title}** — ${escapeTruncated(track.info.author ?? "", ARTIST_LENGTH)}`;
 }
 
-function navButton(customId: string, emoji: string, disabled: boolean): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
-}
-
-// Built from the page actually shown, so a stale page number never points past the end.
-function navRow({ currentPage, totalPages, hasPrevious, hasNext }: Page<QueueItem>): ActionRowBuilder<ButtonBuilder> {
-  return new ActionRowBuilder<ButtonBuilder>().addComponents(
-    navButton("queue:first:1", "⏮️", currentPage === 1),
-    navButton(`queue:prev:${currentPage - 1}`, "◀️", !hasPrevious),
-    navButton(`queue:next:${currentPage + 1}`, "▶️", !hasNext),
-    navButton(`queue:last:${totalPages}`, "⏭️", currentPage === totalPages),
-  );
-}
-
-// A refusal (empty queue) is plain text that also clears the embed and buttons it replaces.
-export function queueMessage(result: ActionResult<{ page: Page<QueueItem> }>, t: Translate): QueueMessage {
-  if (!result.ok) return { content: resultText(t, result), embeds: [], components: [] };
+// A refusal (empty queue) replaces the whole card. The buttons follow the page actually shown, so a stale page number never
+// points past the end.
+export function queueMessage(result: ActionResult<{ page: Page<QueueItem> }>, t: Translate): CardMessage {
+  if (!result.ok) return notice(resultText(t, result));
   const { page } = result;
-  const embed = new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle(resultText(t, result))
-    .setDescription(page.items.map((track, index) => trackLine(track, page.startIndex + index + 1)).join("\n"))
-    .setFooter({ text: t("QUEUE_PAGE_FOOTER", page.currentPage, page.totalPages) });
   const picker = createTrackSelectMenu(page.items, {
     customId: "queue:select",
     placeholder: t("QUEUE_SELECT_PLACEHOLDER"),
     startIndex: page.startIndex,
     valueFormatter: (index) => `${index}:${page.currentPage}`,
   });
-  const rows: QueueRow[] = page.totalPages > 1 ? [navRow(page)] : [];
-  rows.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(picker));
-  return { embeds: [embed], components: rows };
+  const pickerRow = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(picker);
+  return pageCard({
+    title: resultText(t, result),
+    body: page.items.map((track, index) => trackLine(track, page.startIndex + index + 1)).join("\n"),
+    footer: t("QUEUE_PAGE_FOOTER", page.currentPage, page.totalPages),
+    rows: page.totalPages > 1 ? [pickerRow, pageRow("queue", page.currentPage, page.totalPages)] : [pickerRow],
+  });
 }
 
 export function replyQueue(interaction: PlaybackView, player: Player, ctx: PlaybackContext): Promise<unknown> {
-  return interaction.reply({ ...queueMessage(queuePage(player, 1), ctx.t), flags: MessageFlags.Ephemeral });
+  return interaction.reply(privately(queueMessage(queuePage(player, 1), ctx.t)));
 }
 
 export interface QueueComponentView extends VoteView {
@@ -105,7 +74,7 @@ async function jump(interaction: QueueComponentView, ctx: PlaybackContext): Prom
     return;
   }
   await interaction.update(queueMessage(queuePage(player, 1), ctx.t));
-  if (result.ok) await interaction.followUp({ content: resultText(ctx.t, result), flags: MessageFlags.Ephemeral });
+  if (result.ok) await interaction.followUp(privately(notice(resultText(ctx.t, result))));
 }
 
 export function handleQueueComponent(interaction: QueueComponentView, ctx: PlaybackContext): Promise<void> {

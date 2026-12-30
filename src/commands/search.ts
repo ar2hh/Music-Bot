@@ -2,13 +2,12 @@ import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "disco
 import { type PlayerContext, playerInChannel, type SlashRequest, searchTracks, withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { replyEphemeral } from "../discord/guards.ts";
 import { searchPage, searchSessions } from "../discord/searchSessions.ts";
+import { type CardMessage, notice } from "../discord/theme.ts";
 import { checkSearchQuery } from "../guards/query.ts";
-import { type SearchView, searchView } from "../interactions/search.ts";
+import { searchView } from "../interactions/search.ts";
 import type { Command } from "./index.ts";
 
-type SearchEdit = { content: string } | SearchView;
-
-export async function search(interaction: SlashRequest<SearchEdit>, ctx: PlayerContext): Promise<void> {
+export async function search(interaction: SlashRequest<CardMessage>, ctx: PlayerContext): Promise<void> {
   const check = await checkSearchQuery(interaction.options.getString("query", true));
   if (!check.ok) {
     await replyEphemeral(interaction, ctx.t(check.reason));
@@ -28,13 +27,13 @@ export async function search(interaction: SlashRequest<SearchEdit>, ctx: PlayerC
   // The player only joins voice once a track is picked.
   const target = playerInChannel(ctx, place);
   if (!target) {
-    await interaction.editReply({ content: ctx.t("ERROR_SAME_VOICE_CHANNEL") });
+    await interaction.editReply(notice(ctx.t("ERROR_SAME_VOICE_CHANNEL")));
     return;
   }
   const { tracks } = await searchTracks(target.player, check.query, interaction.user);
   if (tracks.length === 0) {
     if (target.created && !target.player.connected) await target.player.destroy();
-    await interaction.editReply({ content: ctx.t("NO_RESULTS") });
+    await interaction.editReply(notice(ctx.t("NO_RESULTS")));
     return;
   }
   const session = searchSessions.create({ ...place, userId: interaction.user.id, query: check.query, tracks });

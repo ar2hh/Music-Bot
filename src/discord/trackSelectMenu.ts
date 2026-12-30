@@ -1,6 +1,7 @@
 // Track picker shared by /search and /queue. Select menus do not render markdown: labels stay raw.
 import { StringSelectMenuBuilder } from "discord.js";
 import { truncateText } from "./text.ts";
+import { icon } from "./theme.ts";
 
 const MAX_OPTIONS = 25;
 
@@ -21,7 +22,7 @@ export function createTrackSelectMenu(
       label: `${globalIndex + 1}. ${truncateText(track.info.title, 50)}`,
       description: truncateText(track.info.author, 50),
       value: valueFormatter(globalIndex),
-      emoji: "▶️",
+      emoji: icon("play"),
     };
   });
   return new StringSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).addOptions(options);

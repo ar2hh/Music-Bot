@@ -44,7 +44,7 @@ describe("/radio", () => {
     expect(queued()).toEqual(["Mix One", "Mix Two"]);
     expect(interaction.responses).toEqual([
       { method: "deferReply", options: undefined },
-      { method: "editReply", options: { content: t("RADIO_STARTED", "Song A", 2), allowedMentions: { parse: [] } } },
+      { method: "editReply", options: { content: t("RADIO_STARTED", "Song A", 2) } },
     ]);
   });
 

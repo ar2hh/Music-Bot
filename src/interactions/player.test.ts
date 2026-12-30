@@ -3,7 +3,8 @@ import { MessageFlags } from "discord.js";
 import type { Track } from "lavalink-client";
 import { buildPlayerCard } from "../discord/playerCard.ts";
 import { type PlayerHarness, startPlayerHarness } from "../testing/playerHarness.ts";
-import { contents, embedOf, playbackStub } from "../testing/playbackStubs.ts";
+import { readCard } from "../testing/cards.ts";
+import { contents, playbackStub } from "../testing/playbackStubs.ts";
 import { handlePlayerButton, playerComponents } from "./player.ts";
 
 let harness: PlayerHarness | undefined;
@@ -82,8 +83,8 @@ describe("player buttons", () => {
     const h = await start(["Song A", "Song B"]);
     const [call] = await press(h, "queue");
     expect(call?.method).toBe("reply");
-    expect(call?.options.flags).toBe(MessageFlags.Ephemeral);
-    expect(embedOf(call?.options)?.title).toBe("Queue • 1 tracks");
+    expect(call?.options.flags).toEqual([MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]);
+    expect(readCard(call?.options).title).toBe("Queue • 1 tracks");
   });
 
   test("the queue button on an empty queue answers QUEUE_EMPTY", async () => {

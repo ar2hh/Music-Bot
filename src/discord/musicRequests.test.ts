@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 import { PermissionFlagsBits } from "discord.js";
+import { readNotice } from "../testing/cards.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type LavalinkHarness, startLavalinkHarness, testContext } from "../testing/lavalinkHarness.ts";
 import { handleMusicMessage, RequestCooldown, tidyReply } from "./musicRequests.ts";
@@ -50,8 +51,8 @@ function message(content: string, { voice = "v1", bot = false, author = "42", sy
     member: { roles, voice: { channelId: voice }, permissions: { has: (bit: bigint) => admin && bit === PermissionFlagsBits.Administrator } },
     delete: () => Promise.resolve(void state.deleted++),
     channel: {
-      send: (options: { content?: string }) => {
-        answers.push(options.content ?? "");
+      send: (options: Parameters<typeof readNotice>[0]) => {
+        answers.push(readNotice(options)?.content ?? "");
         return Promise.resolve({ delete: () => Promise.resolve() });
       },
     },

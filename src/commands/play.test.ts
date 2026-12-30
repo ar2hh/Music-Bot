@@ -3,6 +3,7 @@ import { MessageFlags } from "discord.js";
 import { withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { searchSessions } from "../discord/searchSessions.ts";
 import { escapeText, translator } from "../discord/text.ts";
+import { readCard } from "../testing/cards.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type LavalinkHarness, recordingInteraction, startLavalinkHarness, testContext } from "../testing/lavalinkHarness.ts";
 import { play, playCommand, playCommands } from "./play.ts";
@@ -91,7 +92,7 @@ describe("/play", () => {
 
     expect(interaction.responses).toEqual([
       { method: "deferReply", options: undefined },
-      { method: "editReply", options: { content: "Added **Song A** to the queue.", allowedMentions: { parse: [] } } },
+      { method: "editReply", options: { content: "Added **Song A** to the queue." } },
     ]);
     const player = h.manager.getPlayer(GUILD);
     expect(player).toMatchObject({ voiceChannelId: "v1", textChannelId: "t1", volume: 80 });
@@ -124,7 +125,6 @@ describe("/play", () => {
     await play(interaction, ctx);
     expect(interaction.responses.at(-1)?.options).toEqual({
       content: `Added **${escapeText(title)}** to the queue.`,
-      allowedMentions: { parse: [] },
     });
   });
 });
@@ -202,10 +202,9 @@ describe("/search", () => {
     await search(interaction, ctx);
 
     expect(interaction.responses[0]).toEqual({ method: "deferReply", options: { flags: MessageFlags.Ephemeral } });
-    const view = interaction.responses[1]?.options as { embeds: { toJSON(): { description?: string } }[]; components: unknown[] };
-    expect(view.embeds[0]?.toJSON().description).toBe("Search: **Song**");
-    const select = (view.components[0] as { toJSON(): { components: { custom_id: string }[] } }).toJSON().components[0];
-    const sessionId = select?.custom_id.split(":")[2] ?? "";
+    const view = readCard(interaction.responses[1]?.options);
+    expect(view.body).toStartWith("Search: **Song**\n");
+    const sessionId = view.rows[0]?.[0]?.custom_id?.split(":")[2] ?? "";
     expect(searchSessions.get(sessionId)).toMatchObject({
       userId: "u1",
       guildId: GUILD,

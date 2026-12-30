@@ -1,16 +1,16 @@
 // /status: diagnostics any member can read. Nothing it renders may carry a secret.
-import { EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { LavalinkNode } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { BotContext } from "../discord/context.ts";
 import { type Translate, truncateText } from "../discord/text.ts";
+import { type CardMessage, pageCard } from "../discord/theme.ts";
 import { findPluginMismatches, type PluginMismatch } from "../lavalink/pluginCheck.ts";
 import type { PotStatus } from "../lavalink/potRefresher.ts";
 import { redact } from "../logger.ts";
 import { formatUptime } from "./about.ts";
 import type { Command } from "./index.ts";
 
-const COLOR = 0x0099ff;
 const LAG_PROBE_MS = 50;
 const ERROR_LENGTH = 300;
 // Whole-text redaction of a shorter secret (a public node's "1" or "free") would mangle numbers and words.
@@ -162,7 +162,7 @@ function poTokenField({ lastSuccessAt, lastError }: PotStatus, t: Translate, cle
 }
 
 // Text from outside (errors, versions) is scrubbed before escaping, which could split a secret, and every field again after.
-export function buildStatusEmbed(snapshot: StatusSnapshot, t: Translate, secrets: readonly string[], botName: string): EmbedBuilder {
+export function statusFields(snapshot: StatusSnapshot, t: Translate, secrets: readonly string[]): { name: string; value: string }[] {
   const clean = (text: string): string => scrub(text, secrets);
   const fields = [
     { name: t("STATUS_BOT"), value: botField(snapshot, t) },
@@ -170,11 +170,12 @@ export function buildStatusEmbed(snapshot: StatusSnapshot, t: Translate, secrets
   ];
   if (snapshot.lavalink.plugins) fields.push({ name: t("STATUS_PLUGINS"), value: pluginsField(snapshot.lavalink.plugins, t, clean) });
   if (snapshot.poToken) fields.push({ name: t("STATUS_POTOKEN"), value: poTokenField(snapshot.poToken, t, clean) });
-  return new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle(t("STATUS_TITLE", botName))
-    .addFields(fields.map((field) => ({ name: clean(field.name), value: clean(field.value) })))
-    .setTimestamp();
+  return fields.map((field) => ({ name: clean(field.name), value: clean(field.value) }));
+}
+
+export function buildStatusCard(snapshot: StatusSnapshot, t: Translate, secrets: readonly string[], botName: string): CardMessage {
+  const body = statusFields(snapshot, t, secrets).map(({ name, value }) => `**${name}**\n${value}`);
+  return pageCard({ title: t("STATUS_TITLE", botName), body: body.join("\n\n") });
 }
 
 type StatusSource = {
@@ -213,6 +214,6 @@ export const statusCommand: Command = {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const snapshot = await collectStatus({ ...ctx, client: interaction.client });
     const node = [...ctx.lavalink.manager.nodeManager.nodes.values()][0];
-    await interaction.editReply({ embeds: [buildStatusEmbed(snapshot, ctx.t, statusSecrets(ctx.config, node), interaction.client.user.username)] });
+    await interaction.editReply(buildStatusCard(snapshot, ctx.t, statusSecrets(ctx.config, node), interaction.client.user.username));
   },
 };

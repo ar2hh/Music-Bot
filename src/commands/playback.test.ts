@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MessageFlags } from "discord.js";
 import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
-import { cardText, contents, embedOf, ephemeralReply as ephemeral, playbackStub } from "../testing/playbackStubs.ts";
+import { readCard } from "../testing/cards.ts";
+import { cardText, contents, ephemeralReply as ephemeral, playbackStub } from "../testing/playbackStubs.ts";
 import { playback, playbackCommands } from "./playback.ts";
 
 let harness: PlayerHarness | undefined;
@@ -179,8 +180,7 @@ describe("/queue", () => {
 
     const [call] = interaction.calls;
     expect(call?.method).toBe("reply");
-    expect(call?.options.flags).toBe(MessageFlags.Ephemeral);
-    expect(embedOf(call?.options)).toMatchObject({ title: "Queue • 1 tracks", footer: { text: "Page 1/1" } });
-    expect(call?.options.components).toHaveLength(1);
+    expect(call?.options.flags).toEqual([MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]);
+    expect(readCard(call?.options)).toMatchObject({ title: "Queue • 1 tracks", footer: "Page 1/1" });
   });
 });

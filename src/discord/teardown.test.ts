@@ -37,7 +37,7 @@ test("leaving voice ends the guild's search sessions: a later pick answers SEARC
   });
   await handleSearchComponent(pick, ctx);
   expect(pick.responses).toEqual([
-    { method: "update", options: { content: ctx.t("SEARCH_SESSION_EXPIRED"), embeds: [], components: [] } },
+    { method: "update", options: { content: ctx.t("SEARCH_SESSION_EXPIRED") } },
   ]);
   expect(ctx.lavalink.manager.getPlayer(GUILD)).toBeUndefined();
   expect(searchSessions.get(otherGuild.id)).toBe(otherGuild);

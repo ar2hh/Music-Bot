@@ -1,16 +1,14 @@
 import { InteractionContextType, SlashCommandBuilder } from "discord.js";
 import { type PlayerContext, playerInChannel, type SlashRequest, searchTracks, showPlayer, withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { replyEphemeral } from "../discord/guards.ts";
+import { type CardMessage, notice } from "../discord/theme.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
 import { enqueue } from "../player/actions.ts";
 import type { Command } from "./index.ts";
 import { radioCommand } from "./radio.ts";
 import { searchCommand } from "./search.ts";
 
-// The reply is public and quotes a track title: no title may ping anyone.
-type PlayEdit = { content: string; allowedMentions?: { parse: [] } };
-
-export async function play(interaction: SlashRequest<PlayEdit>, ctx: PlayerContext): Promise<void> {
+export async function play(interaction: SlashRequest<CardMessage>, ctx: PlayerContext): Promise<void> {
   const voiceChannelId = interaction.member.voice.channelId;
   if (!voiceChannelId) {
     await replyEphemeral(interaction, ctx.t("NOT_IN_VOICE"));
@@ -28,7 +26,7 @@ export async function play(interaction: SlashRequest<PlayEdit>, ctx: PlayerConte
   await interaction.deferReply();
   const target = playerInChannel(ctx, { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId });
   if (!target) {
-    await interaction.editReply({ content: ctx.t("ERROR_SAME_VOICE_CHANNEL") });
+    await interaction.editReply(notice(ctx.t("ERROR_SAME_VOICE_CHANNEL")));
     return;
   }
   const { player } = target;
@@ -36,7 +34,7 @@ export async function play(interaction: SlashRequest<PlayEdit>, ctx: PlayerConte
   const found = await searchTracks(player, check.query, interaction.user);
   const next = interaction.options.getBoolean("next") ?? false;
   const result = await enqueue(player, found, { next, requester: interaction.user });
-  await interaction.editReply({ content: ctx.t(result.key, ...(result.args ?? [])), allowedMentions: { parse: [] } });
+  await interaction.editReply(notice(ctx.t(result.key, ...(result.args ?? []))));
   if (result.ok) await showPlayer(ctx, player, interaction.channelId);
 }
 

@@ -1,12 +1,11 @@
 // Interaction stubs for playback commands and their components (Discord is a test boundary).
 import {
-  type APIEmbed,
   type APIInteractionGuildMember,
   type InteractionReplyOptions,
   type InteractionUpdateOptions,
-  type JSONEncodable,
   MessageFlags,
 } from "discord.js";
+import { simplify } from "./cards.ts";
 import { GUILD, VOICE } from "./playerHarness.ts";
 
 export interface Call {
@@ -42,7 +41,7 @@ function member(channelId: string | null): VoiceMember {
 export function playbackStub(options: PlaybackStubOptions = {}) {
   const calls: Call[] = [];
   const record = (method: Call["method"]) => (sent: Call["options"]) => {
-    calls.push({ method, options: sent });
+    calls.push({ method, options: simplify(sent) });
     stub.replied = true;
     return Promise.resolve();
   };
@@ -69,12 +68,6 @@ export function contents(calls: readonly Call[]): (string | null | undefined)[] 
 
 export function ephemeralReply(content: string): Call {
   return { method: "reply", options: { content, flags: MessageFlags.Ephemeral } };
-}
-
-// The first embed of a reply or update, as JSON.
-export function embedOf(options: Call["options"] | undefined): APIEmbed | undefined {
-  const embed: JSONEncodable<APIEmbed> | APIEmbed | undefined = options?.embeds?.[0];
-  return embed && "toJSON" in embed ? embed.toJSON() : embed;
 }
 
 interface CardPart {

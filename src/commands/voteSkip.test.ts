@@ -66,7 +66,7 @@ describe("skipping", () => {
     const h = await start();
     const people = [ANN, BOB, CAT, DAN];
     expect(await press(h, ANN, people)).toEqual([
-      { method: "reply", options: { content: "🗳️ <@1> wants to skip **Song A**: 1 of 2 votes. Press ⏭️ or use `/skip` to agree.", allowedMentions: { parse: [] } } },
+      { method: "reply", options: { content: "🗳️ <@1> wants to skip **Song A**: 1 of 2 votes. Press ⏭️ or use `/skip` to agree." } },
     ]);
     expect(await press(h, ANN, people)).toEqual([ephemeralReply("🗳️ You already voted: 1 of 2 votes.")]);
     expect(current(h)).toBe("Song A");

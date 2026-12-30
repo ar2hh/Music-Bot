@@ -1,68 +1,46 @@
 // The /search results message: its view and its buttons and track picker.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type MessageActionRowComponentBuilder } from "discord.js";
+import { ActionRowBuilder, type StringSelectMenuBuilder } from "discord.js";
 import type { Track } from "lavalink-client";
 import { createGuildPlayer, type PlayerContext, showPlayer } from "../discord/guildPlayer.ts";
 import { type Repliable, replyEphemeral } from "../discord/guards.ts";
 import { type SearchSession, searchPage, searchSessions } from "../discord/searchSessions.ts";
-import { escapeTruncated, formatDuration, type Translate } from "../discord/text.ts";
+import { escapeTruncated, formatDuration, markdownLink, type Translate, truncateText } from "../discord/text.ts";
+import { buttonRow, type CardMessage, type CardRow, iconButton, notice, pageCard } from "../discord/theme.ts";
 import { createTrackSelectMenu } from "../discord/trackSelectMenu.ts";
 import { logger } from "../logger.ts";
 import { type ActionContext, enqueue, type Page, stop } from "../player/actions.ts";
 import type { ComponentHandler } from "./index.ts";
 
-const COLOR = 0x0099ff;
-// Leaves room for the "25. " prefix inside the 256-character field name.
-const FIELD_TITLE_LIMIT = 250;
-// Leaves room for the artist and duration labels inside the 1024-character field value.
-const FIELD_AUTHOR_LIMIT = 900;
+const TITLE_LIMIT = 100;
+const AUTHOR_LIMIT = 60;
 
-export interface SearchView {
-  embeds: EmbedBuilder[];
-  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+function resultLine(track: Track, position: number, t: Translate): string {
+  const { title, author, uri, duration } = track.info;
+  const link = markdownLink(truncateText(title || t("UNKNOWN_TITLE"), TITLE_LIMIT), uri);
+  return `**${position}.** ${link}\n-# ${escapeTruncated(author || "Unknown", AUTHOR_LIMIT)} • ${formatDuration(duration || 0)}`;
 }
 
-function searchEmbed(t: Translate, page: Page<Track>, query: string): EmbedBuilder {
-  const fields = page.items.map((track, index) => ({
-    name: `${page.startIndex + index + 1}. ${escapeTruncated(track.info.title || t("UNKNOWN_TITLE"), FIELD_TITLE_LIMIT)}`,
-    value: `**${t("SEARCH_ARTIST")}:** ${escapeTruncated(track.info.author || "Unknown", FIELD_AUTHOR_LIMIT)}\n**${t("SEARCH_DURATION")}:** ${formatDuration(track.info.duration || 0)}`,
-    inline: false,
-  }));
-  return new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle(t("SEARCH_RESULTS_TITLE"))
-    .setDescription(t("SEARCH_QUERY", query))
-    .setFooter({ text: t("SEARCH_PAGINATION_FOOTER", page.currentPage, page.totalPages, page.totalItems) })
-    .setTimestamp()
-    .addFields(fields);
-}
-
-function navButton(action: "prev" | "next", sessionId: string, emoji: string): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(`search:${action}:${sessionId}`).setEmoji(emoji).setStyle(ButtonStyle.Secondary);
-}
-
-function resultRows(t: Translate, page: Page<Track>, sessionId: string): ActionRowBuilder<MessageActionRowComponentBuilder>[] {
+function resultRows(t: Translate, page: Page<Track>, sessionId: string): CardRow[] {
   const select = createTrackSelectMenu(page.items, {
     customId: `search:select:${sessionId}`,
     placeholder: t("SEARCH_SELECT_PLACEHOLDER"),
     startIndex: page.startIndex,
   });
-  const nav = new ActionRowBuilder<MessageActionRowComponentBuilder>();
-  if (page.hasPrevious) nav.addComponents(navButton("prev", sessionId, "⬅️"));
-  if (page.hasNext) nav.addComponents(navButton("next", sessionId, "➡️"));
-  nav.addComponents(
-    new ButtonBuilder().setCustomId(`search:cancel:${sessionId}`).setLabel(t("SEARCH_CANCEL")).setEmoji("❌").setStyle(ButtonStyle.Danger),
-  );
-  return [new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(select), nav];
+  const nav = [
+    ...(page.hasPrevious ? [iconButton(`search:prev:${sessionId}`, "previous")] : []),
+    ...(page.hasNext ? [iconButton(`search:next:${sessionId}`, "next")] : []),
+    iconButton(`search:cancel:${sessionId}`, "cancel").setLabel(t("SEARCH_CANCEL")),
+  ];
+  return [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select), buttonRow(...nav)];
 }
 
-export function searchView(t: Translate, session: SearchSession, page: Page<Track>): SearchView {
-  return { embeds: [searchEmbed(t, page, session.query)], components: resultRows(t, page, session.id) };
-}
-
-interface ViewUpdate {
-  content?: string;
-  embeds: EmbedBuilder[];
-  components: ActionRowBuilder<MessageActionRowComponentBuilder>[];
+export function searchView(t: Translate, session: SearchSession, page: Page<Track>): CardMessage {
+  return pageCard({
+    title: t("SEARCH_RESULTS_TITLE"),
+    body: `${t("SEARCH_QUERY", session.query)}\n\n${page.items.map((track, index) => resultLine(track, page.startIndex + index + 1, t)).join("\n")}`,
+    footer: t("SEARCH_PAGINATION_FOOTER", page.currentPage, page.totalPages, page.totalItems),
+    rows: resultRows(t, page, session.id),
+  });
 }
 
 // A cached-guild button or string select menu, reduced to what the search flow reads.
@@ -72,16 +50,14 @@ export interface SearchComponentView extends Repliable {
   member: { voice: { channelId: string | null } };
   // Select menus only.
   values?: readonly string[];
-  update(options: ViewUpdate): Promise<unknown>;
+  update(options: CardMessage): Promise<unknown>;
   deferUpdate(): Promise<unknown>;
-  editReply(options: ViewUpdate): Promise<unknown>;
+  editReply(options: CardMessage): Promise<unknown>;
 }
 
 export type SearchContext = PlayerContext & ActionContext;
 
 type SearchAction = (interaction: SearchComponentView, ctx: SearchContext, session: SearchSession) => Promise<void>;
-
-const cleared = (content: string): ViewUpdate => ({ content, embeds: [], components: [] });
 
 function turnPage(delta: number): SearchAction {
   return async (interaction, ctx, session) => {
@@ -102,7 +78,7 @@ const select: SearchAction = async (interaction, ctx, session) => {
   await enqueue(player, track, { requester: interaction.user });
   await showPlayer(ctx, player, session.textChannelId);
   searchSessions.delete(session.id);
-  await interaction.editReply(cleared(ctx.t("SEARCH_TRACK_ADDED", track.info.title || null)));
+  await interaction.editReply(notice(ctx.t("SEARCH_TRACK_ADDED", track.info.title || null)));
 };
 
 // A player /search created only to search is dropped; one that is in use stays.
@@ -110,7 +86,7 @@ const cancel: SearchAction = async (interaction, ctx, session) => {
   const player = ctx.lavalink.manager.getPlayer(session.guildId);
   if (player && !player.connected && !player.playing) await stop(player, ctx);
   searchSessions.delete(session.id);
-  await interaction.editReply(cleared(ctx.t("SEARCH_CANCELLED")));
+  await interaction.editReply(notice(ctx.t("SEARCH_CANCELLED")));
 };
 
 const ACTIONS: Partial<Record<string, SearchAction>> = { prev: turnPage(-1), next: turnPage(1), select, cancel };
@@ -119,7 +95,7 @@ async function runSearchComponent(interaction: SearchComponentView, ctx: SearchC
   const [, action = "", sessionId = ""] = interaction.customId.split(":");
   const session = searchSessions.get(sessionId);
   if (!session) {
-    await interaction.update(cleared(ctx.t("SEARCH_SESSION_EXPIRED")));
+    await interaction.update(notice(ctx.t("SEARCH_SESSION_EXPIRED")));
     return;
   }
   if (session.userId !== interaction.user.id) {

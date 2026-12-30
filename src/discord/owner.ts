@@ -1,25 +1,16 @@
 // Private server manager: the owner sends the bot the DM "servers" to list its servers and make it leave one.
 // Not a slash command, so Discord shows it to nobody, and anyone else gets no answer.
 // The owner is OWNER_ID; without it nobody is.
-import {
-  ActionRowBuilder,
-  type BaseMessageOptions,
-  ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
-  type InteractionUpdateOptions,
-  type MessageReplyOptions,
-  StringSelectMenuBuilder,
-} from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder } from "discord.js";
 import { logger } from "../logger.ts";
 import { paginate } from "../player/actions.ts";
 import { escapeText, escapeTruncated, truncateText } from "./text.ts";
+import { buttonRow, type CardMessage, notice, pageCard } from "./theme.ts";
 
 const TRIGGER = "servers";
 const PREFIX = "owner:";
 // A select menu holds at most 25 options.
 const PAGE_SIZE = 25;
-const COLOR = 0x0099ff;
 
 export interface OwnedGuild {
   id: string;
@@ -30,13 +21,12 @@ export interface OwnedGuild {
 }
 
 type Guilds = ReadonlyMap<string, OwnedGuild>;
-type View = Required<Pick<BaseMessageOptions, "embeds" | "components">>;
 
 export interface OwnerMessage {
   author: { id: string };
   guildId: string | null;
   content: string;
-  reply(options: MessageReplyOptions): Promise<unknown>;
+  reply(options: CardMessage): Promise<unknown>;
 }
 
 // `owner:page:<page>`, `owner:pick:<page>` (the menu), `owner:leave:<page>:<guild id>`.
@@ -44,48 +34,45 @@ export interface OwnerComponent {
   customId: string;
   user: { id: string };
   values?: string[];
-  update(options: InteractionUpdateOptions): Promise<unknown>;
+  update(options: CardMessage): Promise<unknown>;
 }
 
 const button = (customId: string, label: string, style: ButtonStyle): ButtonBuilder => new ButtonBuilder().setCustomId(customId).setLabel(label).setStyle(style);
 
-function serverList(guilds: readonly OwnedGuild[], requestedPage: number, notice = ""): View {
+function serverList(guilds: readonly OwnedGuild[], requestedPage: number, news = ""): CardMessage {
   // Discord sends no name for a server during an outage.
   const sorted = guilds.filter((guild) => guild.available).sort((a, b) => a.name.localeCompare(b.name));
   const page = paginate(sorted, requestedPage, PAGE_SIZE);
   const lines = page.items.map((guild) => `**${escapeTruncated(guild.name, 60)}** • ${guild.memberCount} members • \`${guild.id}\``);
-  const embed = new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle(`Servers (${page.totalItems})`)
-    .setDescription([notice, lines.join("\n") || "The bot is not in any server."].filter(Boolean).join("\n\n"))
-    .setFooter({ text: `Page ${page.currentPage}/${page.totalPages}` });
-  if (page.items.length === 0) return { embeds: [embed], components: [] };
+  const look = {
+    title: `Servers (${page.totalItems})`,
+    body: [news, lines.join("\n") || "The bot is not in any server."].filter(Boolean).join("\n\n"),
+    footer: `Page ${page.currentPage}/${page.totalPages}`,
+  };
+  if (page.items.length === 0) return pageCard(look);
 
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`${PREFIX}pick:${page.currentPage}`)
     .setPlaceholder("Choose a server to leave...")
     .addOptions(page.items.map((guild) => ({ label: truncateText(guild.name, 100), description: `${guild.memberCount} members • ${guild.id}`, value: guild.id })));
-  const pages = new ActionRowBuilder<ButtonBuilder>().addComponents(
+  const pages = buttonRow(
     button(`${PREFIX}page:${page.currentPage - 1}`, "Previous", ButtonStyle.Secondary).setDisabled(!page.hasPrevious),
     button(`${PREFIX}page:${page.currentPage + 1}`, "Next", ButtonStyle.Secondary).setDisabled(!page.hasNext),
   );
   const menuRow = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu);
-  return { embeds: [embed], components: page.totalPages > 1 ? [menuRow, pages] : [menuRow] };
+  return pageCard({ ...look, rows: page.totalPages > 1 ? [menuRow, pages] : [menuRow] });
 }
 
-function confirmation(guild: OwnedGuild, page: number): View {
-  const embed = new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle("Leave this server?")
-    .setDescription(`**${escapeText(guild.name)}** • ${guild.memberCount} members • \`${guild.id}\`\n\nThe bot's history and 24/7 setting for it are deleted.`);
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+function confirmation(guild: OwnedGuild, page: number): CardMessage {
+  const body = `**${escapeText(guild.name)}** • ${guild.memberCount} members • \`${guild.id}\`\n\nThe bot's history and 24/7 setting for it are deleted.`;
+  const row = buttonRow(
     button(`${PREFIX}leave:${page}:${guild.id}`, "Leave server", ButtonStyle.Danger),
     button(`${PREFIX}page:${page}`, "Cancel", ButtonStyle.Secondary),
   );
-  return { embeds: [embed], components: [row] };
+  return pageCard({ title: "Leave this server?", body, rows: [row] });
 }
 
-async function leaveServer(guild: OwnedGuild, guilds: Guilds, page: number): Promise<View> {
+async function leaveServer(guild: OwnedGuild, guilds: Guilds, page: number): Promise<CardMessage> {
   const name = escapeText(guild.name);
   try {
     await guild.leave();
@@ -123,7 +110,7 @@ export async function handleOwnerComponent(interaction: OwnerComponent, guilds: 
 
 export interface OwnerInbox {
   ownerId: string | undefined;
-  users: { fetch(id: string): Promise<{ send(options: { content: string }): Promise<unknown> }> };
+  users: { fetch(id: string): Promise<{ send(options: CardMessage): Promise<unknown> }> };
 }
 
 // Tells the owner about a server that added or removed the bot. Never rejects: the owner may have DMs closed.
@@ -132,7 +119,7 @@ export async function alertOwner({ ownerId, users }: OwnerInbox, change: "added"
   const what = change === "added" ? "📥 Added to" : "📤 Removed from";
   try {
     const owner = await users.fetch(ownerId);
-    await owner.send({ content: `${what} **${escapeText(guild.name)}** • ${guild.memberCount} members • \`${guild.id}\`\nServers now: ${total}` });
+    await owner.send(notice(`${what} **${escapeText(guild.name)}** • ${guild.memberCount} members • \`${guild.id}\`\nServers now: ${total}`));
   } catch (error) {
     logger.warn(`Could not send the owner a server alert: ${error instanceof Error ? error.message : String(error)}`);
   }

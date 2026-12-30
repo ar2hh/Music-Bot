@@ -4,6 +4,7 @@ import { type LavalinkNode, LavalinkManager, type Track } from "lavalink-client"
 import { translator } from "../discord/text.ts";
 import { PlayerLifecycle } from "../player/lifecycle.ts";
 import { PlayerState } from "../player/state.ts";
+import { simplify } from "./cards.ts";
 import { type FakeLavalink, type FakeTrack, startFakeLavalink } from "./fakeLavalink.ts";
 
 export const GUILD = "111111111111111111";
@@ -88,7 +89,7 @@ export function recordingInteraction() {
   const record =
     (method: string, marks?: "deferred" | "replied") =>
     (options?: unknown): Promise<undefined> => {
-      responses.push({ method, options });
+      responses.push({ method, options: typeof options === "object" && options !== null ? simplify(options) : options });
       if (marks) interaction[marks] = true;
       return Promise.resolve(undefined);
     };

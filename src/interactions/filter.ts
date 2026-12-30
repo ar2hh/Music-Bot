@@ -1,8 +1,9 @@
 // The /filter panel: effects on page 1, EQ presets on page 2, toggled from a select menu.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder } from "discord.js";
+import { ActionRowBuilder, type ButtonBuilder, StringSelectMenuBuilder } from "discord.js";
 import type { Player } from "lavalink-client";
 import { type Repliable, replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import type { Translate } from "../discord/text.ts";
+import { buttonRow, type CardMessage, type CardRow, iconButton, notice, pageCard, privately } from "../discord/theme.ts";
 import { logger } from "../logger.ts";
 import {
   type ActionContext,
@@ -59,28 +60,13 @@ function isActive(player: FilterView, key: FilterKey): boolean {
   return key !== "reset" && isFilterActive(player, key);
 }
 
-export interface FilterResponse {
-  embeds: EmbedBuilder[];
-  components: (ActionRowBuilder<StringSelectMenuBuilder> | ActionRowBuilder<ButtonBuilder>)[];
-}
-
-function navButton(customId: string, emoji: string): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(ButtonStyle.Secondary);
-}
-
-function filterEmbed(player: FilterView, page: number, t: Translate): EmbedBuilder {
+function activeFilters(player: FilterView, t: Translate): string {
   const active = ALL_OPTIONS.filter((option) => isActive(player, option.key)).map((option) => option.label);
-  const activeText = active.length > 0 ? `**${t("FILTER_ACTIVE")}:** ${active.join(", ")}` : t("FILTER_NONE_ACTIVE");
-  return new EmbedBuilder()
-    .setColor(0x0099ff)
-    .setTitle(t("FILTER_TITLE"))
-    .setDescription(`${activeText}\n\n${t("FILTER_SELECT")}`)
-    .setFooter({ text: t("QUEUE_PAGE_FOOTER", page, PAGES.length) })
-    .setTimestamp();
+  return active.length > 0 ? `**${t("FILTER_ACTIVE")}:** ${active.join(", ")}` : t("FILTER_NONE_ACTIVE");
 }
 
 // page must be 1..PAGES.length.
-export function buildFilterResponse(player: FilterView, page: number, t: Translate): FilterResponse {
+export function buildFilterResponse(player: FilterView, page: number, t: Translate): CardMessage {
   const items = PAGES[page - 1] ?? EFFECTS;
   const select = new StringSelectMenuBuilder()
     .setCustomId("filter:select")
@@ -93,12 +79,12 @@ export function buildFilterResponse(player: FilterView, page: number, t: Transla
         emoji: item.emoji,
       })),
     );
-  const components: FilterResponse["components"] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)];
+  const rows: CardRow[] = [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select)];
   const nav: ButtonBuilder[] = [];
-  if (page > 1) nav.push(navButton(`filter:prev:${page - 1}`, "⬅️"));
-  if (page < PAGES.length) nav.push(navButton(`filter:next:${page + 1}`, "➡️"));
-  if (nav.length > 0) components.push(new ActionRowBuilder<ButtonBuilder>().addComponents(nav));
-  return { embeds: [filterEmbed(player, page, t)], components };
+  if (page > 1) nav.push(iconButton(`filter:prev:${page - 1}`, "previous"));
+  if (page < PAGES.length) nav.push(iconButton(`filter:next:${page + 1}`, "next"));
+  if (nav.length > 0) rows.push(buttonRow(...nav));
+  return pageCard({ title: t("FILTER_TITLE"), body: activeFilters(player, t), footer: t("QUEUE_PAGE_FOOTER", page, PAGES.length), rows });
 }
 
 // Undefined for a value that is not one of the options.
@@ -118,7 +104,7 @@ export interface FilterInteraction extends Repliable {
   customId: string;
   // Only select menus carry values.
   values?: readonly string[];
-  update(response: FilterResponse): Promise<unknown>;
+  update(response: CardMessage): Promise<unknown>;
 }
 
 function parsePage(param: string | undefined): number | undefined {
@@ -133,7 +119,7 @@ async function selectFilter(interaction: FilterInteraction, player: Player, key:
     if (!result) return;
     const page = EQ_PRESETS.some((preset) => preset.key === key) ? 2 : 1;
     await interaction.update(buildFilterResponse(player, page, t));
-    await interaction.followUp({ content: t(result.key, filterLabel(key)), flags: MessageFlags.Ephemeral });
+    await interaction.followUp(privately(notice(t(result.key, filterLabel(key)))));
   } catch (error) {
     logger.error("Error applying filter:", error);
     await replyEphemeral(interaction, t("GENERIC_ERROR"));

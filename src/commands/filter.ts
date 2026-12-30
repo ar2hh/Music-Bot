@@ -1,5 +1,6 @@
-import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, SlashCommandBuilder } from "discord.js";
 import { requirePlayer } from "../discord/guards.ts";
+import { privately } from "../discord/theme.ts";
 import { buildFilterResponse } from "../interactions/filter.ts";
 import type { Command } from "./index.ts";
 
@@ -11,6 +12,6 @@ export const filterCommand: Command = {
   async execute(interaction, ctx) {
     const player = await requirePlayer(interaction, ctx);
     if (!player) return;
-    await interaction.reply({ ...buildFilterResponse(player, 1, ctx.t), flags: MessageFlags.Ephemeral });
+    await interaction.reply(privately(buildFilterResponse(player, 1, ctx.t)));
   },
 };

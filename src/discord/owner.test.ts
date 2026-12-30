@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import type { InteractionUpdateOptions, MessageReplyOptions } from "discord.js";
 import { commands } from "../commands/index.ts";
+import { readNotice } from "../testing/cards.ts";
 import { alertOwner, handleOwnerComponent, handleOwnerMessage, isOwnerComponent, type OwnedGuild } from "./owner.ts";
+import type { CardMessage } from "./theme.ts";
 
 const OWNER_ID = "555555555555555555";
 const STRANGER = "444444444444444444";
@@ -11,7 +12,7 @@ function servers(count: number, leave: (id: string) => Promise<unknown> = () => 
   return new Map(ids.map((id) => [id, { id, name: `Server ${id}`, memberCount: 5, available: true, leave: () => leave(id) }]));
 }
 
-type Sent = MessageReplyOptions | InteractionUpdateOptions;
+type Sent = CardMessage;
 
 async function dm(guilds: Map<string, OwnedGuild>, message: { author?: string; guildId?: string; content?: string } = {}): Promise<string[]> {
   const sent: string[] = [];
@@ -97,7 +98,7 @@ describe("server alerts", () => {
 
   test("go to the owner, with the server and the new total", async () => {
     const sent: [string, string][] = [];
-    const users = { fetch: (id: string) => Promise.resolve({ send: ({ content }: { content: string }) => Promise.resolve(sent.push([id, content])) }) };
+    const users = { fetch: (id: string) => Promise.resolve({ send: (message: CardMessage) => Promise.resolve(sent.push([id, readNotice(message)?.content ?? ""])) }) };
     await alertOwner({ ownerId: OWNER_ID, users }, "added", guild, 7);
     await alertOwner({ ownerId: OWNER_ID, users }, "removed", guild, 6);
     expect(sent).toEqual([

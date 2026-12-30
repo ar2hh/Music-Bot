@@ -10,6 +10,7 @@ import { type Deletable, deleteLater } from "./deleteLater.ts";
 import { type PlayerContext, type PlayerPlace, playerInChannel, searchTracks } from "./guildPlayer.ts";
 import { isPermitted, lavalinkErrorKey, type MemberRoles, memberRoleIds } from "./guards.ts";
 import type { MusicPanels } from "./musicPanel.ts";
+import { notice as noticeCard } from "./theme.ts";
 
 const NOTICE_MS = 5000;
 const COOLDOWN_MS = 3000;
@@ -125,8 +126,7 @@ export async function handleMusicMessage(message: MusicMessage, ctx: MusicReques
   const pace = limiter.check(`${message.guildId}:${message.author.id}`);
   if (pace === "ignore") return;
   const { key, args = [] }: Answer = pace === "warn" ? { key: "MUSIC_SLOW_DOWN" } : await answerTo(message, ctx);
-  // The title could hold a mention: nobody is pinged.
-  const notice = await message.channel.send({ content: `<@${message.author.id}> ${ctx.t(key, ...args)}`, allowedMentions: { parse: [] } });
+  const notice = await message.channel.send(noticeCard(`<@${message.author.id}> ${ctx.t(key, ...args)}`));
   deleteLater(notice, NOTICE_MS);
 }
 

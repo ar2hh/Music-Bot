@@ -1,7 +1,8 @@
 import { platform } from "node:os";
-import { EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import pkg from "../../package.json";
 import type { Translate } from "../discord/text.ts";
+import { type CardMessage, pageCard } from "../discord/theme.ts";
 import type { Command } from "./index.ts";
 
 export function formatUptime(ms: number): string {
@@ -28,28 +29,19 @@ export interface AboutStats {
   avatarUrl: string;
 }
 
-export function buildAboutEmbed(stats: AboutStats, t: Translate): EmbedBuilder {
+export function buildAboutCard(stats: AboutStats, t: Translate): CardMessage {
   const ping = stats.pingMs === -1 ? "Pinging..." : `${Math.round(stats.pingMs)}ms`;
-  return new EmbedBuilder()
-    .setColor(0x0099ff)
-    .setTitle(t("ABOUT_TITLE", stats.botName))
-    .setDescription(t("ABOUT_DESCRIPTION", stats.botName))
-    .setThumbnail(stats.avatarUrl)
-    .addFields(
-      {
-        name: "📊 General",
-        value: `**Version:** \`v${stats.version}\`\n**Servers:** \`${stats.servers}\`\n**Active Players:** \`${stats.activePlayers}\``,
-        inline: true,
-      },
-      { name: "📈 Latency", value: `**API:** \`${ping}\``, inline: true },
-      {
-        name: "⚙️ System",
-        value: `**Uptime:** \`${formatUptime(stats.uptimeMs)}\`\n**Bun:** \`v${stats.runtime}\`\n**Platform:** \`${stats.platform}\``,
-        inline: false,
-      },
-    )
-    .setFooter({ text: `${stats.botName} - High-Quality Music Experience` })
-    .setTimestamp();
+  const facts = [
+    ["Version", `v${stats.version}`],
+    ["Servers", stats.servers],
+    ["Active Players", stats.activePlayers],
+    ["API", ping],
+    ["Uptime", formatUptime(stats.uptimeMs)],
+    ["Bun", `v${stats.runtime}`],
+    ["Platform", stats.platform],
+  ];
+  const body = `${t("ABOUT_DESCRIPTION", stats.botName)}\n\n${facts.map(([name, value]) => `**${name}:** \`${value}\``).join("\n")}`;
+  return pageCard({ title: t("ABOUT_TITLE", stats.botName), body, pictureUrl: stats.avatarUrl });
 }
 
 export const aboutCommand: Command = {
@@ -71,6 +63,6 @@ export const aboutCommand: Command = {
       platform: platform(),
       avatarUrl: client.user.displayAvatarURL(),
     };
-    await interaction.editReply({ embeds: [buildAboutEmbed(stats, ctx.t)] });
+    await interaction.editReply(buildAboutCard(stats, ctx.t));
   },
 };

@@ -7,6 +7,7 @@ import { logger } from "../logger.ts";
 import { isExpiredInteraction, type Repliable, replyLavalinkError } from "./guards.ts";
 import type { PlayerMessages } from "./playerMessage.ts";
 import type { Translate } from "./text.ts";
+import type { CardMessage } from "./theme.ts";
 
 export interface PlayerContext {
   t: Translate;
@@ -85,7 +86,7 @@ export async function showPlayer(
 
 // 2.x error handling for /play and /search: Lavalink failures get a specific message.
 export async function withLavalinkErrors(
-  interaction: Repliable & { editReply(options: { content: string }): Promise<unknown> },
+  interaction: Repliable & { editReply(options: CardMessage): Promise<unknown> },
   ctx: { t: Translate },
   command: string,
   run: () => Promise<void>,

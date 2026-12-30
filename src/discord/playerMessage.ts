@@ -7,7 +7,7 @@ import type { MusicPanels } from "./musicPanel.ts";
 import { deleteLater } from "./deleteLater.ts";
 import { buildPlayerCard } from "./playerCard.ts";
 import type { Translate } from "./text.ts";
-import type { CardMessage } from "./theme.ts";
+import { type CardMessage, notice } from "./theme.ts";
 
 // How long a notice stays in a music channel.
 const NOTICE_MS = 10_000;
@@ -79,8 +79,7 @@ export class PlayerMessages {
     const inMusicChannel = this.deps.panels.isMusicChannel(guildId, channel.id);
     if (quiet && inMusicChannel) return;
     try {
-      // Mentions are suppressed: with autoplay the interpolated title can come from a track nobody chose.
-      const message = await channel.send({ content, allowedMentions: { parse: [] } });
+      const message = await channel.send(notice(content));
       if (inMusicChannel) deleteLater(message, NOTICE_MS);
     } catch (error) {
       logger.debug(`Failed to send player channel message: ${errorMessage(error)}`);

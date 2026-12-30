@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { type ButtonBuilder, type EmbedBuilder, MessageFlags, type StringSelectMenuBuilder } from "discord.js";
+import { MessageFlags } from "discord.js";
 import { LavalinkManager, type LavalinkNode, type Player } from "lavalink-client";
 import { translator } from "../discord/text.ts";
+import type { CardMessage } from "../discord/theme.ts";
 import { logger } from "../logger.ts";
 import { PlayerLifecycle } from "../player/lifecycle.ts";
 import { PlayerState } from "../player/state.ts";
+import { readCard, readNotice } from "../testing/cards.ts";
 import { type FakeLavalink, startFakeLavalink } from "../testing/fakeLavalink.ts";
-import { buildFilterResponse, type FilterInteraction, type FilterResponse, runFilterAction } from "./filter.ts";
+import { buildFilterResponse, type FilterInteraction, runFilterAction } from "./filter.ts";
 
 const t = translator("en");
 const GUILD = "111111111111111111";
@@ -22,34 +24,27 @@ function playerStub(active: Partial<PlayerStub["filterManager"]["filters"]> = {}
   return { filterManager: { filters }, getData: <T>(key: string) => data.get(key) as T };
 }
 
-function parts(response: FilterResponse) {
-  const [selectRow, navRow] = response.components;
-  const embed = response.embeds[0] as EmbedBuilder;
-  const select = selectRow?.components[0] as StringSelectMenuBuilder;
-  const nav = (navRow?.components ?? []) as ButtonBuilder[];
-  return {
-    embed: embed.toJSON(),
-    select: select.toJSON(),
-    options: select.options.map((option) => option.toJSON()),
-    navIds: nav.map((button) => ("custom_id" in button.data ? button.data.custom_id : undefined)),
-  };
+function parts(response: CardMessage) {
+  const shown = readCard(response);
+  const [[select] = [], nav = []] = shown.rows;
+  return { shown, select, options: select?.options ?? [], navIds: nav.map((button) => button.custom_id) };
 }
 
 describe("buildFilterResponse", () => {
   test("page 1 lists the effects and only links forward", () => {
-    const { embed, select, options, navIds } = parts(buildFilterResponse(playerStub(), 1, t));
-    expect(select.custom_id).toBe("filter:select");
-    expect(select.placeholder).toBe("Select a filter to apply or remove.");
+    const { shown, select, options, navIds } = parts(buildFilterResponse(playerStub(), 1, t));
+    expect(select?.custom_id).toBe("filter:select");
+    expect(select?.placeholder).toBe("Select a filter to apply or remove.");
     expect(options.map((o) => o.value)).toEqual(["bassboost", "nightcore", "vaporwave", "8d", "karaoke", "tremolo", "vibrato", "lowpass", "reset"]);
     expect(options[0]).toMatchObject({ label: "Bass Boost", description: "Boosted low frequencies" });
     expect(navIds).toEqual(["filter:next:2"]);
-    expect(embed.title).toBe("🎛️ Audio Filters");
-    expect(embed.description).toBe("No filters active.\n\nSelect a filter to apply or remove.");
-    expect(embed.footer?.text).toBe("Page 1/2");
+    expect(shown.title).toBe("Audio Filters");
+    expect(shown.body).toBe("No filters active.");
+    expect(shown.footer).toBe("Page 1/2");
   });
 
   test("page 2 lists the EQ presets and only links back", () => {
-    const { options, navIds, embed } = parts(buildFilterResponse(playerStub(), 2, t));
+    const { options, navIds, shown } = parts(buildFilterResponse(playerStub(), 2, t));
     expect(options.map((o) => o.value)).toEqual([
       "bassboost_low",
       "bassboost_high",
@@ -62,18 +57,18 @@ describe("buildFilterResponse", () => {
       "bettermusic",
     ]);
     expect(navIds).toEqual(["filter:prev:1"]);
-    expect(embed.footer?.text).toBe("Page 2/2");
+    expect(shown.footer).toBe("Page 2/2");
   });
 
   test("active filters are listed and ticked", () => {
-    const { embed, options } = parts(buildFilterResponse(playerStub({ nightcore: true, rotation: true }, "bassboost"), 1, t));
-    expect(embed.description).toBe("**Active:** Bass Boost, Nightcore, 8D Audio\n\nSelect a filter to apply or remove.");
+    const { shown, options } = parts(buildFilterResponse(playerStub({ nightcore: true, rotation: true }, "bassboost"), 1, t));
+    expect(shown.body).toBe("**Active:** Bass Boost, Nightcore, 8D Audio");
     expect(options.filter((o) => o.label.endsWith(" ✓")).map((o) => o.value)).toEqual(["bassboost", "nightcore", "8d"]);
   });
 
   test("an EQ preset is only active for its own key", () => {
-    const { embed, options } = parts(buildFilterResponse(playerStub({}, "rock"), 2, t));
-    expect(embed.description?.startsWith("**Active:** Rock\n")).toBe(true);
+    const { shown, options } = parts(buildFilterResponse(playerStub({}, "rock"), 2, t));
+    expect(shown.body).toBe("**Active:** Rock");
     expect(options.filter((o) => o.label.endsWith(" ✓")).map((o) => o.value)).toEqual(["rock"]);
   });
 });
@@ -108,8 +103,8 @@ async function startPlayer(): Promise<Player> {
 }
 
 interface Recorded {
-  updates: FilterResponse[];
-  replies: { method: string; content: string; flags: number }[];
+  updates: CardMessage[];
+  replies: { method: string; content: string; flags?: number }[];
 }
 
 function interaction(customId: string, values?: string[]): FilterInteraction & Recorded {
@@ -126,12 +121,12 @@ function interaction(customId: string, values?: string[]): FilterInteraction & R
       return Promise.resolve();
     },
     reply: (options) => {
-      recorded.replies.push({ method: "reply", ...options });
+      recorded.replies.push({ method: "reply", ...(readNotice(options) ?? { content: "" }) });
       stub.replied = true;
       return Promise.resolve();
     },
     followUp: (options) => {
-      recorded.replies.push({ method: "followUp", ...options });
+      recorded.replies.push({ method: "followUp", ...(readNotice(options) ?? { content: "" }) });
       return Promise.resolve();
     },
   };
@@ -151,7 +146,7 @@ describe("runFilterAction", () => {
     expect(lastFilters()).toHaveProperty("timescale");
     expect(first.replies).toEqual([{ method: "followUp", content: "✅ Applied: **Nightcore**", flags: MessageFlags.Ephemeral }]);
     expect(first.updates).toHaveLength(1);
-    expect(parts(first.updates[0] as FilterResponse).navIds).toEqual(["filter:next:2"]);
+    expect(parts(first.updates[0] as CardMessage).navIds).toEqual(["filter:next:2"]);
 
     const second = interaction("filter:select", ["nightcore"]);
     await runFilterAction(second, player, ctx);
@@ -164,7 +159,7 @@ describe("runFilterAction", () => {
     const rock = interaction("filter:select", ["rock"]);
     await runFilterAction(rock, player, ctx);
     expect(rock.replies[0]?.content).toBe("✅ Applied: **Rock**");
-    expect(parts(rock.updates[0] as FilterResponse).navIds).toEqual(["filter:prev:1"]);
+    expect(parts(rock.updates[0] as CardMessage).navIds).toEqual(["filter:prev:1"]);
     expect(lastFilters()).toHaveProperty("equalizer");
 
     const pop = interaction("filter:select", ["pop"]);
@@ -186,7 +181,7 @@ describe("runFilterAction", () => {
     await runFilterAction(reset, player, ctx);
     expect(reset.replies[0]?.content).toBe("🔄 All filters have been reset.");
     expect(player.filterManager.filters.karaoke).toBe(false);
-    expect(parts(reset.updates[0] as FilterResponse).embed.description).toBe("No filters active.\n\nSelect a filter to apply or remove.");
+    expect(parts(reset.updates[0] as CardMessage).shown.body).toBe("No filters active.");
   });
 
   test("navigation buttons update to the page in the customId", async () => {
@@ -194,11 +189,11 @@ describe("runFilterAction", () => {
     const next = interaction("filter:next:2");
     await runFilterAction(next, player, ctx);
     expect(next.replies).toEqual([]);
-    expect(parts(next.updates[0] as FilterResponse).navIds).toEqual(["filter:prev:1"]);
+    expect(parts(next.updates[0] as CardMessage).navIds).toEqual(["filter:prev:1"]);
 
     const prev = interaction("filter:prev:1");
     await runFilterAction(prev, player, ctx);
-    expect(parts(prev.updates[0] as FilterResponse).navIds).toEqual(["filter:next:2"]);
+    expect(parts(prev.updates[0] as CardMessage).navIds).toEqual(["filter:next:2"]);
   });
 });
 

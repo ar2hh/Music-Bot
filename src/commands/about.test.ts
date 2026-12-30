@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { translator } from "../discord/text.ts";
-import { type AboutStats, buildAboutEmbed, formatUptime } from "./about.ts";
+import { readCard } from "../testing/cards.ts";
+import { type AboutStats, buildAboutCard, formatUptime } from "./about.ts";
 
 const t = translator("en");
 
@@ -13,7 +14,7 @@ describe("formatUptime", () => {
   });
 });
 
-describe("buildAboutEmbed", () => {
+describe("buildAboutCard", () => {
   const stats: AboutStats = {
     botName: "Groovy Cat",
     version: "3.0.0",
@@ -27,19 +28,21 @@ describe("buildAboutEmbed", () => {
   };
 
   test("lists version, servers, players, latency and system info", () => {
-    const embed = buildAboutEmbed(stats, t).toJSON();
-    expect(embed.title).toBe("About Groovy Cat");
-    expect(embed.thumbnail?.url).toBe(stats.avatarUrl);
-    expect(embed.fields).toEqual([
-      { name: "📊 General", value: "**Version:** `v3.0.0`\n**Servers:** `4`\n**Active Players:** `2`", inline: true },
-      { name: "📈 Latency", value: "**API:** `43ms`", inline: true },
-      { name: "⚙️ System", value: "**Uptime:** `1m 1s`\n**Bun:** `v1.4.4`\n**Platform:** `linux`", inline: false },
+    const shown = readCard(buildAboutCard(stats, t));
+    expect(shown.title).toBe("About Groovy Cat");
+    expect(shown.pictureUrl).toBe(stats.avatarUrl);
+    expect(shown.body.split("\n").slice(2)).toEqual([
+      "**Version:** `v3.0.0`",
+      "**Servers:** `4`",
+      "**Active Players:** `2`",
+      "**API:** `43ms`",
+      "**Uptime:** `1m 1s`",
+      "**Bun:** `v1.4.4`",
+      "**Platform:** `linux`",
     ]);
-    expect(embed.footer?.text).toBe("Groovy Cat - High-Quality Music Experience");
   });
 
   test("a ping of -1 means the first heartbeat has not been acknowledged yet", () => {
-    const embed = buildAboutEmbed({ ...stats, pingMs: -1 }, t).toJSON();
-    expect(embed.fields?.[1]?.value).toBe("**API:** `Pinging...`");
+    expect(readCard(buildAboutCard({ ...stats, pingMs: -1 }, t)).body).toContain("**API:** `Pinging...`");
   });
 });

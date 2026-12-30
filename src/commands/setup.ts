@@ -3,6 +3,7 @@ import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits,
 import { requireAdmin } from "../discord/guards.ts";
 import type { MusicPanels } from "../discord/musicPanel.ts";
 import { safeLinkUrl, type Translate } from "../discord/text.ts";
+import { notice } from "../discord/theme.ts";
 import type { MusicChannelStore } from "../settings/musicChannels.ts";
 import type { Command } from "./index.ts";
 
@@ -116,6 +117,6 @@ export const setupCommand: Command = {
       banner: options.getString("banner") ?? undefined,
       off: options.getBoolean("off") ?? false,
     };
-    await interaction.editReply({ content: await setup(request, server, ctx) });
+    await interaction.editReply(notice(await setup(request, server, ctx)));
   },
 };

@@ -1,11 +1,11 @@
 import {
   ChannelType,
-  EmbedBuilder,
   type Guild,
   PermissionFlagsBits,
   type TextChannel,
 } from "discord.js";
 import { alertOwner } from "../discord/owner.ts";
+import { pageCard } from "../discord/theme.ts";
 import { logger } from "../logger.ts";
 import { defineEvent } from "./define.ts";
 
@@ -28,15 +28,13 @@ export const guildCreate = defineEvent({
     const channel = findWelcomeChannel(guild);
     if (!channel) return;
     const { user } = guild.client;
-    const embed = new EmbedBuilder()
-      .setColor(0x0099ff)
-      .setTitle(ctx.t("WELCOME_TITLE", user.username))
-      .setDescription(ctx.t("WELCOME_DESCRIPTION", user.username))
-      .setThumbnail(user.displayAvatarURL())
-      .setFooter({ text: user.username })
-      .setTimestamp();
+    const message = pageCard({
+      title: ctx.t("WELCOME_TITLE", user.username),
+      body: ctx.t("WELCOME_DESCRIPTION", user.username),
+      pictureUrl: user.displayAvatarURL(),
+    });
     try {
-      await channel.send({ embeds: [embed] });
+      await channel.send(message);
     } catch (error) {
       logger.warn(`Could not send welcome message in ${guild.name}: ${error instanceof Error ? error.message : String(error)}`);
     }

@@ -1,6 +1,8 @@
 // Minimal interaction stubs for the router's narrow interfaces (Discord is a test boundary).
 import { PermissionFlagsBits } from "discord.js";
+import type { PrivateCard } from "../discord/theme.ts";
 import type { CommandView, ComponentView } from "../discord/router.ts";
+import { readNotice } from "./cards.ts";
 
 export interface SentReply {
   method: "reply" | "followUp";
@@ -24,9 +26,10 @@ export interface InteractionStub extends CommandView, ComponentView {
 
 export function interactionStub(options: StubOptions = {}): InteractionStub {
   const sent: SentReply[] = [];
-  const respond = (method: SentReply["method"]) => (reply: { content: string; flags: number }) => {
+  const respond = (method: SentReply["method"]) => (reply: PrivateCard) => {
     if (options.replyError !== undefined) return Promise.reject(options.replyError);
-    sent.push({ method, ...reply });
+    const { content = "", flags = 0 } = readNotice(reply) ?? {};
+    sent.push({ method, content, flags });
     stub.replied = true;
     return Promise.resolve();
   };

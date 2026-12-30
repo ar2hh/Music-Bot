@@ -76,6 +76,10 @@ export class MusicPanels {
     for (const { guildId } of this.deps.store.list()) void this.#inTurn(guildId, () => this.#catchUp(guildId));
   }
 
+  refreshAll(): void {
+    for (const { guildId } of this.deps.store.list()) this.schedule(guildId, 0);
+  }
+
   // Never rejects; a failure is logged and the next change tries again.
   refresh(guildId: string): Promise<void> {
     return this.#inTurn(guildId, () => this.#sync(guildId));

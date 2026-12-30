@@ -1,22 +1,18 @@
 // Interaction guards: pure decisions plus thin wrappers that answer the user.
-import { type APIInteractionGuildMember, type GuildMember, MessageFlags, PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
+import { type APIInteractionGuildMember, type GuildMember, PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import type { Player } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { MessageKey } from "../i18n.ts";
 import type { Lavalink } from "../lavalink/manager.ts";
 import { logger } from "../logger.ts";
 import type { Translate } from "./text.ts";
-
-interface EphemeralReply {
-  content: string;
-  flags: MessageFlags.Ephemeral;
-}
+import { type CardMessage, notice, type PrivateCard, privately } from "./theme.ts";
 
 export interface Repliable {
   deferred: boolean;
   replied: boolean;
-  reply(options: EphemeralReply): Promise<unknown>;
-  followUp(options: EphemeralReply): Promise<unknown>;
+  reply(options: PrivateCard): Promise<unknown>;
+  followUp(options: PrivateCard): Promise<unknown>;
 }
 
 // GuildMember (cached guild) or APIInteractionGuildMember (raw guild).
@@ -34,7 +30,7 @@ export function isExpiredInteraction(error: unknown): boolean {
 }
 
 export function replyEphemeral(interaction: Repliable, content: string): Promise<unknown> {
-  const options: EphemeralReply = { content, flags: MessageFlags.Ephemeral };
+  const options = privately(notice(content));
   return interaction.deferred || interaction.replied ? interaction.followUp(options) : interaction.reply(options);
 }
 
@@ -58,7 +54,7 @@ export async function checkPermission(
     roleIds: memberRoleIds(interaction.member),
   };
   if (isPermitted(member, ctx.config.allowedRoles)) return true;
-  await interaction.reply({ content: ctx.t("NO_PERMISSION"), flags: MessageFlags.Ephemeral }).catch((error: unknown) => {
+  await interaction.reply(privately(notice(ctx.t("NO_PERMISSION")))).catch((error: unknown) => {
     if (isExpiredInteraction(error)) logger.warn("Interaction expired while checking permissions");
   });
   return false;
@@ -122,14 +118,14 @@ export function lavalinkErrorKey(error: unknown): MessageKey {
 }
 
 export async function replyLavalinkError(
-  interaction: Repliable & { editReply(options: { content: string }): Promise<unknown> },
+  interaction: Repliable & { editReply(options: CardMessage): Promise<unknown> },
   error: unknown,
   ctx: { t: Translate },
 ): Promise<void> {
-  const content = ctx.t(lavalinkErrorKey(error));
+  const message = notice(ctx.t(lavalinkErrorKey(error)));
   try {
-    if (interaction.deferred || interaction.replied) await interaction.editReply({ content });
-    else await interaction.reply({ content, flags: MessageFlags.Ephemeral });
+    if (interaction.deferred || interaction.replied) await interaction.editReply(message);
+    else await interaction.reply(privately(message));
   } catch (replyError) {
     if (isExpiredInteraction(replyError)) logger.warn("Interaction expired while handling Lavalink error");
     else logger.error("Failed to send error response:", replyError);

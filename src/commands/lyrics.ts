@@ -1,14 +1,16 @@
 // Lyrics from lrclib.net: exact match first, then the first search hit.
-import { EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import pkg from "../../package.json";
 import { requirePlayer } from "../discord/guards.ts";
-import { cleanArtist, cleanTitle, escapeTruncated, splitArtistFromTitle, type Translate, truncateText } from "../discord/text.ts";
+import { cleanArtist, cleanTitle, escapeTruncated, splitArtistFromTitle, type Translate } from "../discord/text.ts";
+import { type CardMessage, notice, pageCard, privately } from "../discord/theme.ts";
 import { logger } from "../logger.ts";
 import type { Command } from "./index.ts";
 
 const API = "https://lrclib.net/api";
-const MAX_EMBED_LENGTH = 4096;
-const MAX_FOOTER_LENGTH = 2048;
+// A card holds 4000 characters, title and footer included.
+const MAX_LYRICS_LENGTH = 3500;
+const MAX_SONG_LENGTH = 200;
 const LYRICS_TIMEOUT_MS = 8000;
 
 export type LyricsFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -68,27 +70,18 @@ export async function fetchLyrics(query: LyricsQuery, fetchFn: LyricsFetch = fet
   return Array.isArray(results) ? parseLyrics(results[0]) : null;
 }
 
-type LyricsReply = { content: string } | { embeds: EmbedBuilder[] };
-
-export async function lyricsReply(info: TrackInfo, t: Translate, fetchFn: LyricsFetch = fetch): Promise<LyricsReply> {
+export async function lyricsReply(info: TrackInfo, t: Translate, fetchFn: LyricsFetch = fetch): Promise<CardMessage> {
   let result: Lyrics | null;
   try {
     result = await fetchLyrics(lyricsQuery(info), fetchFn);
   } catch (error) {
     logger.error("Error fetching lyrics:", error);
-    return { content: t("LYRICS_NOT_FOUND") };
+    return notice(t("LYRICS_NOT_FOUND"));
   }
-  if (result?.instrumental) return { content: t("LYRICS_INSTRUMENTAL") };
+  if (result?.instrumental) return notice(t("LYRICS_INSTRUMENTAL"));
   const lyrics = result?.plainLyrics || result?.syncedLyrics;
-  if (!lyrics) return { content: t("LYRICS_NOT_FOUND") };
-  const embed = new EmbedBuilder()
-    .setColor(0x0099ff)
-    .setTitle(t("LYRICS_TITLE"))
-    .setDescription(escapeTruncated(lyrics, MAX_EMBED_LENGTH))
-    // Footers do not render markdown.
-    .setFooter({ text: truncateText(`${info.title} — ${info.author}`, MAX_FOOTER_LENGTH) })
-    .setTimestamp();
-  return { embeds: [embed] };
+  if (!lyrics) return notice(t("LYRICS_NOT_FOUND"));
+  return pageCard({ title: t("LYRICS_TITLE"), body: escapeTruncated(lyrics, MAX_LYRICS_LENGTH), footer: escapeTruncated(`${info.title} — ${info.author}`, MAX_SONG_LENGTH) });
 }
 
 export const lyricsCommand: Command = {
@@ -101,7 +94,7 @@ export const lyricsCommand: Command = {
     if (!player) return;
     const track = player.queue.current;
     if (!player.playing || !track) {
-      await interaction.reply({ content: ctx.t("LYRICS_NO_TRACK"), flags: MessageFlags.Ephemeral });
+      await interaction.reply(privately(notice(ctx.t("LYRICS_NO_TRACK"))));
       return;
     }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
