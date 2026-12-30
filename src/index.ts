@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { Client, GatewayIntentBits } from "discord.js";
+import { Client, GatewayIntentBits, Partials } from "discord.js";
 import { type ApiServer, startApi } from "./api/server.ts";
 import { type Config, ConfigError, loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
@@ -37,7 +37,11 @@ function readConfig(): Config {
 }
 
 async function createContext(config: Config, db: Database): Promise<BotContext> {
-  const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
+  const client = new Client({
+    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.DirectMessages],
+    // Discord announces no DM channel before its first message.
+    partials: [Partials.Channel],
+  });
   const state = new PlayerState(config.autoplayDefault);
   const settings = openGuildSettings(db);
   const lavalink = await createLavalink(config, {
