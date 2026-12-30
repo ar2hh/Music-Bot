@@ -5,6 +5,7 @@ import {
   PermissionFlagsBits,
   type TextChannel,
 } from "discord.js";
+import { alertOwner } from "../discord/owner.ts";
 import { logger } from "../logger.ts";
 import { defineEvent } from "./define.ts";
 
@@ -23,6 +24,7 @@ function findWelcomeChannel(guild: Guild): TextChannel | undefined {
 export const guildCreate = defineEvent({
   name: "guildCreate",
   async execute(ctx, guild) {
+    void alertOwner({ ownerId: ctx.config.ownerId, users: guild.client.users }, "added", guild, guild.client.guilds.cache.size);
     const channel = findWelcomeChannel(guild);
     if (!channel) return;
     const { user } = guild.client;

@@ -17,6 +17,7 @@ import type { Args } from "./actions.ts";
 import { type AutoplayPlayer, findAutoplayTracks } from "./autoplay.ts";
 import { endedOnFailure, type FailureTracker } from "./failures.ts";
 import type { PlayerLifecycle } from "./lifecycle.ts";
+import { restartClock } from "./progress.ts";
 import type { PlayerState } from "./state.ts";
 
 const TRACK_END_CLEANUP_DELAY_MS = 500;
@@ -84,6 +85,7 @@ function isRestart(player: Player, track: Track): boolean {
 
 function recordStart(deps: PlayerEventDeps, player: Player, track: Track | null): void {
   if (!track || isRestart(player, track)) return;
+  restartClock(player);
   try {
     deps.recordPlayed(player.guildId, track);
   } catch (error) {

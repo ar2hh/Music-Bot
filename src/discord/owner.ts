@@ -1,5 +1,6 @@
 // Private server manager: the owner sends the bot the DM "servers" to list its servers and make it leave one.
 // Not a slash command, so Discord shows it to nobody, and anyone else gets no answer.
+// The owner is OWNER_ID; without it nobody is.
 import {
   ActionRowBuilder,
   type BaseMessageOptions,
@@ -14,7 +15,6 @@ import { logger } from "../logger.ts";
 import { paginate } from "../player/actions.ts";
 import { escapeText, escapeTruncated, truncateText } from "./text.ts";
 
-export const OWNER_ID = "382879867114618883";
 const TRIGGER = "servers";
 const PREFIX = "owner:";
 // A select menu holds at most 25 options.
@@ -99,16 +99,16 @@ async function leaveServer(guild: OwnedGuild, guilds: Guilds, page: number): Pro
   return serverList(others, page, `✅ Left **${name}**.`);
 }
 
-export async function handleOwnerMessage(message: OwnerMessage, guilds: Guilds): Promise<void> {
-  if (message.author.id !== OWNER_ID || message.guildId !== null) return;
+export async function handleOwnerMessage(message: OwnerMessage, guilds: Guilds, ownerId: string | undefined): Promise<void> {
+  if (message.author.id !== ownerId || message.guildId !== null) return;
   if (message.content.trim().toLowerCase() !== TRIGGER) return;
   await message.reply(serverList([...guilds.values()], 1));
 }
 
 export const isOwnerComponent = (customId: string): boolean => customId.startsWith(PREFIX);
 
-export async function handleOwnerComponent(interaction: OwnerComponent, guilds: Guilds): Promise<void> {
-  if (interaction.user.id !== OWNER_ID) return;
+export async function handleOwnerComponent(interaction: OwnerComponent, guilds: Guilds, ownerId: string | undefined): Promise<void> {
+  if (interaction.user.id !== ownerId) return;
   const [, action, pageText, buttonGuildId] = interaction.customId.split(":");
   const page = Number(pageText);
   if (action === "page") {
@@ -119,4 +119,21 @@ export async function handleOwnerComponent(interaction: OwnerComponent, guilds: 
   if (!guild) await interaction.update(serverList([...guilds.values()], page, "The bot is no longer in that server."));
   else if (action === "leave") await interaction.update(await leaveServer(guild, guilds, page));
   else await interaction.update(confirmation(guild, page));
+}
+
+export interface OwnerInbox {
+  ownerId: string | undefined;
+  users: { fetch(id: string): Promise<{ send(options: { content: string }): Promise<unknown> }> };
+}
+
+// Tells the owner about a server that added or removed the bot. Never rejects: the owner may have DMs closed.
+export async function alertOwner({ ownerId, users }: OwnerInbox, change: "added" | "removed", guild: Pick<OwnedGuild, "id" | "name" | "memberCount">, total: number): Promise<void> {
+  if (!ownerId) return;
+  const what = change === "added" ? "📥 Added to" : "📤 Removed from";
+  try {
+    const owner = await users.fetch(ownerId);
+    await owner.send({ content: `${what} **${escapeText(guild.name)}** • ${guild.memberCount} members • \`${guild.id}\`\nServers now: ${total}` });
+  } catch (error) {
+    logger.warn(`Could not send the owner a server alert: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }

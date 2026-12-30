@@ -256,3 +256,15 @@ describe("loadConfig web API", () => {
     expect(errorOf({ ...env, API_PORT: "70000" }).message).toContain("API_PORT");
   });
 });
+
+describe("loadConfig OWNER_ID", () => {
+  test("is off when unset or blank, and keeps a user id", () => {
+    expect(loadConfig(BASE).ownerId).toBeUndefined();
+    expect(loadConfig({ ...BASE, OWNER_ID: " " }).ownerId).toBeUndefined();
+    expect(loadConfig({ ...BASE, OWNER_ID: " 123456789012345678 " }).ownerId).toBe("123456789012345678");
+  });
+
+  test("anything but a snowflake is rejected", () => {
+    expect(errorOf({ ...BASE, OWNER_ID: "me" }).message).toContain('OWNER_ID: must be a Discord user id (digits only) (got "me")');
+  });
+});

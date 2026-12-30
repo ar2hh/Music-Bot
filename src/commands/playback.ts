@@ -2,7 +2,7 @@
 import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import type { RepeatMode } from "lavalink-client";
 import { replyEphemeral, requirePlayer } from "../discord/guards.ts";
-import { buildPlayerEmbed } from "../discord/playerMessage.ts";
+import { buildProgressEmbed } from "../discord/playerMessage.ts";
 import type { MessageKey } from "../i18n.ts";
 import { replyQueue } from "../interactions/queue.ts";
 import {
@@ -12,14 +12,14 @@ import {
   nowPlaying,
   setVolume,
   shuffle,
-  skip,
   toggleAutoplay,
   togglePause,
 } from "../player/actions.ts";
 import type { Command } from "./index.ts";
-import { type PlaybackContext, type PlaybackView, type PlayerAction, resultText, stopPlayback } from "./playbackContext.ts";
+import { type ListenerView, type PlaybackContext, type PlaybackView, type PlayerAction, requireListener, resultText } from "./playbackContext.ts";
+import { replySkip, replyStop, type VoteView } from "./voteSkip.ts";
 
-interface VolumeView extends PlaybackView {
+interface VolumeView extends ListenerView {
   options: { getInteger(name: string, required: true): number };
 }
 
@@ -28,11 +28,11 @@ interface PlaybackCommand<I extends PlaybackView = PlaybackView> {
   execute(interaction: I, ctx: PlaybackContext): Promise<void>;
 }
 
-function actionCommand(name: string, description: string, action: PlayerAction, requireQueue = false): PlaybackCommand {
+function actionCommand(name: string, description: string, action: PlayerAction, requireQueue = false): PlaybackCommand<ListenerView> {
   return {
     data: new SlashCommandBuilder().setName(name).setDescription(description),
     async execute(interaction, ctx) {
-      const player = await requirePlayer(interaction, ctx, { requireQueue });
+      const player = await requireListener(interaction, ctx, { requireQueue });
       if (!player) return;
       await replyEphemeral(interaction, resultText(ctx.t, await action(player, ctx)));
     },
@@ -47,12 +47,22 @@ const volume: PlaybackCommand<VolumeView> = {
       option.setName("level").setDescription("Volume level (1-100)").setRequired(true).setMinValue(1).setMaxValue(100),
     ),
   async execute(interaction, ctx) {
-    const player = await requirePlayer(interaction, ctx);
+    const player = await requireListener(interaction, ctx);
     if (!player) return;
     const result = await setVolume(player, ctx, interaction.options.getInteger("level", true));
     await replyEphemeral(interaction, resultText(ctx.t, result));
   },
 };
+
+function votedCommand(name: string, description: string, reply: typeof replySkip): PlaybackCommand<VoteView> {
+  return {
+    data: new SlashCommandBuilder().setName(name).setDescription(description),
+    async execute(interaction, ctx) {
+      const player = await requireListener(interaction, ctx);
+      if (player) await reply(interaction, player, ctx);
+    },
+  };
+}
 
 const queue: PlaybackCommand = {
   data: new SlashCommandBuilder().setName("queue").setDescription("Displays the song queue."),
@@ -78,7 +88,7 @@ const nowplaying: PlaybackCommand = {
       return;
     }
     const { track, autoplay, repeatMode } = result.snapshot;
-    const embed = buildPlayerEmbed(player, track, { t: ctx.t, autoplay });
+    const embed = buildProgressEmbed(player, track, { t: ctx.t, autoplay });
     if (repeatMode !== "off") {
       const { icon, key } = LOOP_FIELD[repeatMode];
       embed.addFields({ name: ctx.t("LOOP_STATUS"), value: `${icon} ${ctx.t(key)}`, inline: true });
@@ -89,9 +99,9 @@ const nowplaying: PlaybackCommand = {
 
 export const playback = {
   pause: actionCommand("pause", "Pauses or resumes playback.", togglePause),
-  skip: actionCommand("skip", "Skips the current song.", skip),
+  skip: votedCommand("skip", "Skips the current song.", replySkip),
   back: actionCommand("back", "Goes back to the previous song.", back),
-  stop: actionCommand("stop", "Stops playback and clears the queue.", stopPlayback),
+  stop: votedCommand("stop", "Stops playback and clears the queue.", replyStop),
   shuffle: actionCommand("shuffle", "Shuffles the queue.", shuffle, true),
   loop: actionCommand("loop", "Toggle loop mode for the current track or queue.", cycleLoop),
   volume,

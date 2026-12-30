@@ -52,6 +52,15 @@ describe("/seek", () => {
     expect(patches(h)).toBe(sent);
   });
 
+  test("refuses a member outside the bot's voice channel", async () => {
+    const h = await start();
+    const sent = patches(h);
+    const interaction = Object.assign(playbackStub({ voiceChannelId: null }), { options: { getString: () => "1:30" } });
+    await seekCommand.execute(interaction, h.ctx);
+    expect(interaction.calls).toEqual([ephemeralReply(h.ctx.t("ERROR_SAME_VOICE_CHANNEL"))]);
+    expect(patches(h)).toBe(sent);
+  });
+
   test("refuses a live stream", async () => {
     const h = await start();
     Object.assign(h.player.queue.current?.info ?? {}, { isStream: true });

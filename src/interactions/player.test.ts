@@ -97,3 +97,45 @@ describe("player buttons", () => {
     expect(await press(h, "")).toEqual([]);
   });
 });
+
+describe("the music channel panel's extra buttons", () => {
+  test("change the volume by 10, toggle autoplay and replay", async () => {
+    const h = await start(["Song A"]);
+    await h.player.setVolume(95);
+    expect(contents(await press(h, "volumeup"))).toEqual(["🔊 Volume set to **100%**"]);
+    expect(contents(await press(h, "volumedown"))).toEqual(["🔊 Volume set to **90%**"]);
+    expect(contents(await press(h, "autoplay"))).toEqual([h.ctx.t("AUTOPLAY_ENABLED")]);
+    expect(contents(await press(h, "replay"))).toEqual([h.ctx.t("REPLAYED")]);
+  });
+});
+
+describe("the rewind and forward buttons", () => {
+  const position = (h: PlayerHarness) => h.fake.players.get(h.player.guildId)?.state.position;
+
+  test("move 10 seconds from where the song is, paused or not", async () => {
+    const h = await start(["Song A"]);
+    await h.player.pause();
+    await h.player.seek(60_000);
+    expect(contents(await press(h, "forward"))).toEqual(["⏩ Moved to **1:10**."]);
+    expect(contents(await press(h, "rewind"))).toEqual(["⏩ Moved to **1:00**."]);
+    expect(position(h)).toBe(60_000);
+    expect(h.player.paused).toBe(true);
+  });
+
+  test("stay inside the song", async () => {
+    const h = await start(["Song A"]);
+    await h.player.pause();
+    await h.player.seek(4000);
+    expect(contents(await press(h, "rewind"))).toEqual(["⏩ Moved to **0:00**."]);
+    await h.player.seek(175_000);
+    expect(contents(await press(h, "forward"))).toEqual(["⏩ Moved to **3:00**."]);
+    expect(position(h)).toBe(180_000);
+  });
+
+  test("refuse a live stream and people outside the channel", async () => {
+    const h = await start(["Song A"]);
+    expect(contents(await press(h, "forward", null))).toEqual([h.ctx.t("NOT_IN_VOICE")]);
+    Object.assign(h.player.queue.current?.info ?? {}, { isStream: true });
+    expect(contents(await press(h, "forward"))).toEqual([h.ctx.t("SEEK_UNAVAILABLE")]);
+  });
+});

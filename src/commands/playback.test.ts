@@ -70,12 +70,30 @@ describe("player checks", () => {
     expect(interaction.calls).toEqual([ephemeral(h.ctx.t("PAUSED"))]);
   });
 
-  test("commands work from outside the player's voice channel, as in 2.x", async () => {
-    const h = await start(["Song A"]);
-    const interaction = playbackStub({ voiceChannelId: null });
-    await playback.pause.execute(interaction, h.ctx);
-    expect(interaction.calls).toEqual([ephemeral(h.ctx.t("PAUSED"))]);
-    expect(h.player.paused).toBe(true);
+  test("commands that change playback refuse members outside the bot's voice channel and change nothing", async () => {
+    const h = await start(["Song A", "Song B"]);
+    const { pause, skip, back, stop, shuffle, loop, volume, clear, autoplay } = playback;
+    const sent = h.fake.requests.length;
+    for (const command of [pause, skip, back, stop, shuffle, loop, volume, clear, autoplay]) {
+      for (const voiceChannelId of [null, "999999999999999999"]) {
+        const interaction = playbackStub({ voiceChannelId });
+        await command.execute(interaction, h.ctx);
+        expect(interaction.calls).toEqual([ephemeral(h.ctx.t("ERROR_SAME_VOICE_CHANNEL"))]);
+      }
+    }
+    expect(h.fake.requests).toHaveLength(sent);
+    expect(h.player.queue.tracks).toHaveLength(1);
+    expect(h.player.repeatMode).toBe("off");
+    expect(h.ctx.state.isAutoplay(GUILD)).toBe(false);
+  });
+
+  test("/queue and /nowplaying only show, so they work from anywhere", async () => {
+    const h = await start(["Song A", "Song B"]);
+    for (const command of [playback.queue, playback.nowplaying]) {
+      const interaction = playbackStub({ voiceChannelId: null });
+      await command.execute(interaction, h.ctx);
+      expect(embedOf(interaction.calls[0]?.options)).toBeDefined();
+    }
   });
 });
 

@@ -30,6 +30,8 @@ export interface Config {
   defaultVolume: number;
   // Set: commands register to this guild only (instant, for development). Unset: globally.
   devGuildId?: string;
+  // The Discord user the private server manager answers to. Unset: it is off.
+  ownerId?: string;
   emptyChannelDestroyMs: number;
   queueEmptyDestroyMs: number;
   healthcheckHeartbeatPath: string;
@@ -146,10 +148,10 @@ function readApi(reader: Reader): ApiConfig | undefined {
   return { token, host: reader.string("API_HOST", "127.0.0.1"), port: reader.integer("API_PORT", 38417, 1, 65535) };
 }
 
-function readGuildId(reader: Reader): string | undefined {
-  const value = reader.raw("DEV_GUILD_ID");
+function readId(reader: Reader, name: string, what: string): string | undefined {
+  const value = reader.raw(name);
   if (value === undefined || /^\d{1,20}$/.test(value)) return value;
-  reader.fail("DEV_GUILD_ID", "must be a Discord guild id (digits only)", value);
+  reader.fail(name, `must be a Discord ${what} id (digits only)`, value);
   return undefined;
 }
 
@@ -175,7 +177,8 @@ export function loadConfig(env: Env): Config {
       normalize: toLower,
     }),
     defaultVolume: reader.integer("DEFAULT_VOLUME", 80, 0, 100),
-    devGuildId: readGuildId(reader),
+    devGuildId: readId(reader, "DEV_GUILD_ID", "guild"),
+    ownerId: readId(reader, "OWNER_ID", "user"),
     emptyChannelDestroyMs: reader.integer("EMPTY_CHANNEL_DESTROY_MS", 60000, 0),
     queueEmptyDestroyMs: reader.integer("QUEUE_EMPTY_DESTROY_MS", 30000, 0),
     healthcheckHeartbeatPath: reader.string("HEALTHCHECK_HEARTBEAT_PATH", "/tmp/beatdock-alive"),

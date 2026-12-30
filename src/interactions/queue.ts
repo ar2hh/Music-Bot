@@ -1,11 +1,9 @@
 // The paginated queue message (/queue and the player's queue button), its page buttons and its track picker.
 import {
   ActionRowBuilder,
-  type APIInteractionGuildMember,
   ButtonBuilder,
   ButtonStyle,
   EmbedBuilder,
-  type GuildMember,
   type InteractionReplyOptions,
   type InteractionUpdateOptions,
   MessageFlags,
@@ -13,6 +11,7 @@ import {
 } from "discord.js";
 import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlaybackView, resultText } from "../commands/playbackContext.ts";
+import { refuseWithoutVote, type VoteView } from "../commands/voteSkip.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
 import { escapeTruncated, type Translate } from "../discord/text.ts";
 import { createTrackSelectMenu } from "../discord/trackSelectMenu.ts";
@@ -79,9 +78,8 @@ export function replyQueue(interaction: PlaybackView, player: Player, ctx: Playb
   return interaction.reply({ ...queueMessage(queuePage(player, 1), ctx.t), flags: MessageFlags.Ephemeral });
 }
 
-export interface QueueComponentView extends PlaybackView {
+export interface QueueComponentView extends VoteView {
   customId: string;
-  member: GuildMember | APIInteractionGuildMember | null;
   values?: readonly string[];
   reply(options: InteractionReplyOptions): Promise<unknown>;
   update(options: InteractionUpdateOptions): Promise<unknown>;
@@ -94,11 +92,13 @@ async function showPage(interaction: QueueComponentView, ctx: PlaybackContext, p
 }
 
 // The picker value is `index:page`; only the index matters.
+const pickedIndex = (interaction: QueueComponentView): number => Number.parseInt(interaction.values?.[0]?.split(":")[0] ?? "", 10);
+
 async function jump(interaction: QueueComponentView, ctx: PlaybackContext): Promise<void> {
   const player = await requirePlayer(interaction, ctx);
   if (!player || !(await requireSameVoice(interaction, player, ctx))) return;
-  const index = Number.parseInt(interaction.values?.[0]?.split(":")[0] ?? "", 10);
-  if (Number.isNaN(index)) return;
+  const index = pickedIndex(interaction);
+  if (Number.isNaN(index) || (await refuseWithoutVote(interaction, player, ctx))) return;
   const result = await jumpTo(player, ctx, index);
   if (!result.ok && result.key !== "QUEUE_EMPTY") {
     await replyEphemeral(interaction, resultText(ctx.t, result));

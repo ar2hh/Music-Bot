@@ -7,6 +7,8 @@ import type { FailureTracker } from "../player/failures.ts";
 import type { PlayerLifecycle } from "../player/lifecycle.ts";
 import type { PlayerState } from "../player/state.ts";
 import type { GuildSettingsStore } from "../settings/store.ts";
+import type { MusicChannelStore } from "../settings/musicChannels.ts";
+import type { MusicPanels } from "./musicPanel.ts";
 import type { PlayerMessages } from "./playerMessage.ts";
 import { type Translate, translator } from "./text.ts";
 
@@ -21,6 +23,8 @@ export interface BotContext {
   // Bound to config.defaultLanguage; string args are markdown-escaped.
   t: Translate;
   playerMessages: PlayerMessages;
+  musicChannels: MusicChannelStore;
+  panels: MusicPanels;
   history: HistoryStore;
   settings: GuildSettingsStore;
   potRefresher: PotRefresher;

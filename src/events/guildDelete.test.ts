@@ -37,9 +37,11 @@ test("removing the bot from a guild deletes its settings and its history", async
   settings.setAlwaysOn("999999999999999999", true);
   history.record(played(GUILD));
   history.record(played("999999999999999999"));
-  const ctx = { ...testContext(harness.manager), settings, history, client: { user: null }, playerMessages: { delete: () => Promise.resolve() } };
+  const forgotten: string[] = [];
+  const ctx = { ...testContext(harness.manager), settings, history, client: { user: null }, playerMessages: { delete: () => Promise.resolve() }, panels: { forget: (id: string) => void forgotten.push(id) } };
 
   leaveGuild(ctx, GUILD);
+  expect(forgotten).toEqual([GUILD]);
 
   expect(settings.listAlwaysOn().map((row) => row.guildId)).toEqual(["999999999999999999"]);
   expect(history.count(GUILD)).toBe(0);

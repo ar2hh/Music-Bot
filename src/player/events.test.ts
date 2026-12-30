@@ -675,3 +675,20 @@ describe("autoplayFunction", () => {
     await expect(autoplayFunction(state, { autoplayTargetCount: 25 })(player, stubTrack("song-a", "Song A"))).resolves.toBeUndefined();
   });
 });
+
+test("a new song starts its clock at zero, but a restart by the watchdog keeps its place", async () => {
+  const h = await startPlayer(["Song A", "Song B"]);
+  h.player.lastPosition = 170_000;
+  const started = new Promise((resolve) => h.manager.once("trackStart", resolve));
+  endTrack(h, "finished");
+  await started;
+  expect(h.player.queue.current?.info.title).toBe("Song B");
+  expect(h.player.position).toBeLessThan(5000);
+
+  h.player.lastPosition = 60_000;
+  markRestart(h.player, h.player.queue.current?.encoded);
+  const restarted = new Promise((resolve) => h.manager.once("trackStart", resolve));
+  h.fake.sendEvent({ op: "event", type: "TrackStartEvent", guildId: GUILD, track: lavalinkTrack(h) });
+  await restarted;
+  expect(h.player.lastPosition).toBe(60_000);
+});

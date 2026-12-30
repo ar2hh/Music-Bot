@@ -1,12 +1,13 @@
 // /seek: moves the current song to a time typed as 1:30, 90 or 1m30s.
 import { SlashCommandBuilder } from "discord.js";
-import { replyEphemeral, requirePlayer } from "../discord/guards.ts";
+import { replyEphemeral } from "../discord/guards.ts";
 import { formatDuration, type Translate } from "../discord/text.ts";
 import { seek } from "../player/actions.ts";
+import { currentPosition } from "../player/progress.ts";
 import type { Command } from "./index.ts";
-import { type PlaybackContext, type PlaybackView, resultText } from "./playbackContext.ts";
+import { type ListenerView, type PlaybackContext, type PlayerAction, requireListener, resultText } from "./playbackContext.ts";
 
-interface SeekView extends PlaybackView {
+interface SeekView extends ListenerView {
   options: { getString(name: string, required: true): string };
 }
 
@@ -37,13 +38,23 @@ async function seekReply(player: Parameters<typeof seek>[0], ctx: PlaybackContex
   return result.ok ? t("SEEK_MOVED", formatDuration(position)) : resultText(t, result);
 }
 
+// For the rewind and forward buttons. Stops at the start; past the end the song ends, as in any player.
+export const seekBy =
+  (stepMs: number): PlayerAction =>
+  async (player, ctx) => {
+    const position = Math.max(0, currentPosition(player) + stepMs);
+    const result = await seek(player, ctx, position);
+    const end = player.queue.current?.info.duration ?? position;
+    return result.ok ? { ok: true, key: "SEEK_MOVED", args: [formatDuration(Math.min(position, end))] } : result;
+  };
+
 export const seekCommand = {
   data: new SlashCommandBuilder()
     .setName("seek")
     .setDescription("Moves to a point of the current song.")
     .addStringOption((option) => option.setName("position").setDescription("Where to go, e.g. 1:30, 90 or 1m30s").setRequired(true).setMaxLength(20)),
   async execute(interaction: SeekView, ctx: PlaybackContext): Promise<void> {
-    const player = await requirePlayer(interaction, ctx);
+    const player = await requireListener(interaction, ctx);
     if (!player) return;
     await replyEphemeral(interaction, await seekReply(player, ctx, interaction.options.getString("position", true)));
   },

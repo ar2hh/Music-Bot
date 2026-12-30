@@ -1,14 +1,16 @@
 import type { Database } from "bun:sqlite";
-import { Client, GatewayIntentBits, Partials } from "discord.js";
+import { Client, GatewayIntentBits, Options, Partials } from "discord.js";
 import { type ApiServer, startApi } from "./api/server.ts";
+import { resetVotesOnStart } from "./commands/voteSkip.ts";
 import { type Config, ConfigError, loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { rejoinAfterErrorDestroy } from "./discord/alwaysOn.ts";
 import { type BotContext, createBotContext } from "./discord/context.ts";
+import { MusicPanels } from "./discord/musicPanel.ts";
 import { PlayerMessages } from "./discord/playerMessage.ts";
 import { updatePresence } from "./discord/presence.ts";
 import { translator } from "./discord/text.ts";
-import { showVoiceStatus } from "./discord/voiceStatus.ts";
+import { cleanUpVoiceStatus, showVoiceStatus, VoiceStatus } from "./discord/voiceStatus.ts";
 import { registerEvents } from "./events/index.ts";
 import { isAlone } from "./events/voiceStateUpdate.ts";
 import { openHistoryStore, playedEntry } from "./history/store.ts";
@@ -19,10 +21,13 @@ import { autoplayFunction, registerPlayerEvents } from "./player/events.ts";
 import { FailureTracker } from "./player/failures.ts";
 import { holdTracks } from "./player/hold.ts";
 import { PlayerLifecycle } from "./player/lifecycle.ts";
+import { startProgressUpdates } from "./player/progress.ts";
 import { PlayerState } from "./player/state.ts";
 import { startWatchdog } from "./player/watchdog.ts";
 import { errorSummary, finishWithin, isLavalinkPacket, startHeartbeat } from "./runtime.ts";
 import { openGuildSettings } from "./settings/store.ts";
+import { openMusicChannels } from "./settings/musicChannels.ts";
+import { openVoiceStatuses } from "./settings/voiceStatuses.ts";
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
@@ -38,9 +43,18 @@ function readConfig(): Config {
 
 async function createContext(config: Config, db: Database): Promise<BotContext> {
   const client = new Client({
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.DirectMessages],
-    // Discord announces no DM channel before its first message.
-    partials: [Partials.Channel],
+    intents: [
+      GatewayIntentBits.Guilds,
+      GatewayIntentBits.GuildVoiceStates,
+      GatewayIntentBits.DirectMessages,
+      GatewayIntentBits.GuildMessages,
+      // Privileged: must be on in the Discord Developer Portal.
+      GatewayIntentBits.MessageContent,
+    ],
+    // DM channels are not announced before their first message, and a deleted panel may not be cached.
+    partials: [Partials.Channel, Partials.Message],
+    // The bot fetches its own messages again when it needs them.
+    makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 10 }),
   });
   const state = new PlayerState(config.autoplayDefault);
   const settings = openGuildSettings(db);
@@ -54,20 +68,18 @@ async function createContext(config: Config, db: Database): Promise<BotContext> 
       onEmptyQueue: { autoPlayFunction: autoplayFunction(state, config) },
     },
   });
-  const playerMessages = new PlayerMessages({
-    client,
-    manager: lavalink.manager,
-    state,
-    t: translator(config.defaultLanguage),
-  });
+  const musicChannels = openMusicChannels(db);
+  const shared = { client, manager: lavalink.manager, state, t: translator(config.defaultLanguage) };
+  const panels = new MusicPanels({ ...shared, store: musicChannels });
+  const playerMessages = new PlayerMessages({ ...shared, panels });
   const lifecycle = new PlayerLifecycle((guildId) => playerMessages.update(guildId));
   const history = openHistoryStore(db);
   // Local Lavalink only; a no-op for public nodes.
   const potRefresher = startPotRefresher(lavalink.manager, config);
-  return createBotContext({ client, config, lavalink, state, lifecycle, failures: new FailureTracker(), playerMessages, history, settings, potRefresher });
+  return createBotContext({ client, config, lavalink, state, lifecycle, failures: new FailureTracker(), playerMessages, musicChannels, panels, history, settings, potRefresher });
 }
 
-function wirePlayback(ctx: BotContext): void {
+function wirePlayback(ctx: BotContext, db: Database): void {
   const { client, lavalink, playerMessages } = ctx;
   registerPlayerEvents(lavalink.manager, {
     state: ctx.state,
@@ -80,7 +92,12 @@ function wirePlayback(ctx: BotContext): void {
     isAlwaysOn: (guildId) => ctx.settings.get(guildId).alwaysOn,
     idleDestroyMs: ctx.config.queueEmptyDestroyMs,
   });
-  if (ctx.config.voiceChannelStatus) showVoiceStatus(lavalink.manager, client.rest);
+  const voiceStatus = new VoiceStatus(client.rest, openVoiceStatuses(db));
+  cleanUpVoiceStatus(client, voiceStatus);
+  if (ctx.config.voiceChannelStatus) showVoiceStatus(lavalink.manager, voiceStatus);
+  resetVotesOnStart(lavalink.manager);
+  // /stop and an empty channel end the player without a queue end.
+  lavalink.manager.on("playerDestroy", (player) => ctx.panels.schedule(player.guildId));
   rejoinAfterErrorDestroy(ctx);
   // lavalink-client needs the raw voice packets to connect audio.
   client.on("raw", (packet: unknown) => {
@@ -94,12 +111,13 @@ interface Running {
   api?: ApiServer | null;
 }
 
-function handleShutdown(ctx: BotContext, db: Database, running: Running, stopWatchdog: () => void): void {
+function handleShutdown(ctx: BotContext, db: Database, running: Running, stopTimers: () => void): void {
   const shutdown = async (signal: string): Promise<void> => {
     logger.info(`Received ${signal}, shutting down gracefully...`);
     clearInterval(running.timer);
     ctx.potRefresher.stop();
-    stopWatchdog();
+    stopTimers();
+    ctx.panels.stop();
     ctx.lifecycle.clearAll();
     const work = (async () => {
       await running.api?.stop();
@@ -116,20 +134,35 @@ function handleShutdown(ctx: BotContext, db: Database, running: Running, stopWat
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
+// Discord only says "Used disallowed intents", which does not tell the operator what to do.
+async function login(client: Client, token: string): Promise<void> {
+  try {
+    await client.login(token);
+  } catch (error) {
+    if (!(error instanceof Error) || !/disallowed intents/i.test(error.message)) throw error;
+    throw new Error("Turn on Message Content Intent at https://discord.com/developers/applications > your bot > Bot, then start again.", { cause: error });
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const config = readConfig();
   const db = openDatabase(config.databasePath);
   const ctx = await createContext(config, db);
-  wirePlayback(ctx);
+  wirePlayback(ctx, db);
   holdTracks(ctx.lavalink.manager);
+  const aloneIn = (guildId: string): boolean => isAlone(ctx.client.guilds.cache.get(guildId)?.members.me?.voice.channel, ctx.client.user?.id);
   const stopWatchdog = startWatchdog(ctx.lavalink.manager, {
     notify: (guildId, key) => ctx.playerMessages.sendToPlayerChannel(guildId, ctx.t(key)),
-    isAlone: (guildId) => isAlone(ctx.client.guilds.cache.get(guildId)?.members.me?.voice.channel, ctx.client.user?.id),
+    isAlone: aloneIn,
   });
+  const stopProgress = startProgressUpdates(ctx.lavalink.manager, { isAlone: aloneIn, update: (guildId) => ctx.playerMessages.update(guildId) });
   registerEvents(ctx.client, ctx);
   const running: Running = {};
-  handleShutdown(ctx, db, running, stopWatchdog);
-  await ctx.client.login(config.token);
+  handleShutdown(ctx, db, running, () => {
+    stopWatchdog();
+    stopProgress();
+  });
+  await login(ctx.client, config.token);
   running.api = config.api ? startApi(ctx, config.api) : null;
   running.timer = startHeartbeat(config.healthcheckHeartbeatPath);
 }

@@ -8,6 +8,8 @@ const REQUIRED_PERMISSIONS = new PermissionsBitField([
   PermissionFlagsBits.ManageMessages,
   PermissionFlagsBits.ReadMessageHistory,
   PermissionFlagsBits.SetVoiceChannelStatus,
+  // For /setup to create the music channel.
+  PermissionFlagsBits.ManageChannels,
 ]);
 
 export function inviteUrl(clientId: string): string {

@@ -6,17 +6,23 @@ import {
   type Client,
   EmbedBuilder,
   type Message,
+  RESTJSONErrorCodes,
   type SendableChannels,
 } from "discord.js";
 import type { LavalinkManager, Player, RepeatMode, Track } from "lavalink-client";
 import { logger } from "../logger.ts";
+import { progressLine, type ProgressView } from "../player/progress.ts";
 import type { PlayerState } from "../player/state.ts";
+import type { MusicPanels } from "./musicPanel.ts";
+import { deleteLater } from "./deleteLater.ts";
 import { escapeTruncated, formatDuration, markdownLink, safeLinkUrl, type Translate, truncateText } from "./text.ts";
 
 const EMBED_TITLE_LIMIT = 256;
 const EMBED_FIELD_VALUE_LIMIT = 1024;
 const EMBED_FOOTER_LIMIT = 2048;
 const COLOR = 0x0099ff;
+// How long a notice stays in a music channel.
+const NOTICE_MS = 10_000;
 
 export interface PlayerView {
   volume: number;
@@ -33,6 +39,16 @@ interface Location {
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+const GONE: ReadonlySet<unknown> = new Set([
+  RESTJSONErrorCodes.UnknownMessage,
+  RESTJSONErrorCodes.UnknownChannel,
+  RESTJSONErrorCodes.MissingAccess,
+  RESTJSONErrorCodes.MissingPermissions,
+]);
+
+// The message is deleted or out of reach, so trying again is no use.
+const isGone = (error: unknown): boolean => typeof error === "object" && error !== null && "code" in error && GONE.has(error.code);
 
 // lavalink-client stores whatever was passed as requester; we pass the Discord user.
 export function requesterId(requester: unknown): string | undefined {
@@ -73,6 +89,12 @@ export function buildPlayerEmbed(player: PlayerView, track: Track, { t, autoplay
     .setTimestamp();
 }
 
+// The player embed with the progress line under the title.
+export function buildProgressEmbed(player: PlayerView & ProgressView, track: Track, look: { t: Translate; autoplay: boolean }): EmbedBuilder {
+  const embed = buildPlayerEmbed(player, track, look);
+  return embed.setDescription(`${embed.data.description}\n\n${progressLine(player, track.info)}`);
+}
+
 function button(customId: string, emoji: string, style: ButtonStyle): ButtonBuilder {
   return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(style);
 }
@@ -101,6 +123,8 @@ export interface PlayerMessageDeps {
   manager: Pick<LavalinkManager, "getPlayer">;
   state: Pick<PlayerState, "isAutoplay">;
   t: Translate;
+  // The music channels, whose panel follows every change this message does.
+  panels: Pick<MusicPanels, "isMusicChannel" | "schedule">;
 }
 
 export class PlayerMessages {
@@ -114,12 +138,15 @@ export class PlayerMessages {
 
   #render(player: Player, track: Track) {
     const autoplay = this.deps.state.isAutoplay(player.guildId);
-    return { embeds: [buildPlayerEmbed(player, track, { t: this.deps.t, autoplay })], components: buildPlayerButtons(player) };
+    return { embeds: [buildProgressEmbed(player, track, { t: this.deps.t, autoplay })], components: buildPlayerButtons(player) };
   }
 
   async send(channel: SendableChannels, player: Player): Promise<Message | undefined> {
     const track = player.queue.current;
     if (!track) return undefined;
+    this.deps.panels.schedule(player.guildId);
+    // The panel there is already the player.
+    if (this.deps.panels.isMusicChannel(player.guildId, channel.id)) return undefined;
     const message = await channel.send(this.#render(player, track));
     this.#locations.set(player.guildId, { messageId: message.id, channelId: channel.id });
     return message;
@@ -133,13 +160,15 @@ export class PlayerMessages {
     if (!channel?.isSendable()) return;
     try {
       // Mentions are suppressed: with autoplay the interpolated title can come from a track nobody chose.
-      await channel.send({ content, allowedMentions: { parse: [] } });
+      const message = await channel.send({ content, allowedMentions: { parse: [] } });
+      if (this.deps.panels.isMusicChannel(guildId, channel.id)) deleteLater(message, NOTICE_MS);
     } catch (error) {
       logger.debug(`Failed to send player channel message: ${errorMessage(error)}`);
     }
   }
 
   async update(guildId: string): Promise<void> {
+    this.deps.panels.schedule(guildId);
     const player = this.deps.manager.getPlayer(guildId);
     const track = player?.queue.current;
     const location = this.#locations.get(guildId);
@@ -150,12 +179,18 @@ export class PlayerMessages {
       const message = channel.messages.cache.get(location.messageId) ?? (await channel.messages.fetch(location.messageId));
       await message.edit(this.#render(player, track));
     } catch (error) {
-      logger.error("Error updating player:", error);
-      this.#locations.delete(guildId);
+      this.#editFailed(guildId, location, error);
     }
   }
 
+  #editFailed(guildId: string, location: Location, error: unknown): void {
+    logger.warn(`Could not update the player message: ${errorMessage(error)}`);
+    // Anything else may work next time; the song may have ended meanwhile.
+    if (isGone(error) && this.#locations.get(guildId) === location) this.#locations.delete(guildId);
+  }
+
   async delete(guildId: string): Promise<void> {
+    this.deps.panels.schedule(guildId);
     const location = this.#locations.get(guildId);
     if (!location) return;
     this.#locations.delete(guildId);
