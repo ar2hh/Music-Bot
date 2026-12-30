@@ -1,35 +1,16 @@
-// The per-guild player message: embed + control buttons, and the channel it lives in.
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  type Client,
-  EmbedBuilder,
-  type Message,
-  RESTJSONErrorCodes,
-  type SendableChannels,
-} from "discord.js";
-import type { LavalinkManager, Player, RepeatMode, Track } from "lavalink-client";
+// The per-guild player message, and the channel it lives in.
+import { type Client, type Message, RESTJSONErrorCodes, type SendableChannels } from "discord.js";
+import type { LavalinkManager, Player, Track } from "lavalink-client";
 import { logger } from "../logger.ts";
-import { progressLine, type ProgressView } from "../player/progress.ts";
 import type { PlayerState } from "../player/state.ts";
 import type { MusicPanels } from "./musicPanel.ts";
 import { deleteLater } from "./deleteLater.ts";
-import { escapeTruncated, formatDuration, markdownLink, safeLinkUrl, type Translate, truncateText } from "./text.ts";
+import { buildPlayerCard } from "./playerCard.ts";
+import type { Translate } from "./text.ts";
+import type { CardMessage } from "./theme.ts";
 
-const EMBED_TITLE_LIMIT = 256;
-const EMBED_FIELD_VALUE_LIMIT = 1024;
-const EMBED_FOOTER_LIMIT = 2048;
-const COLOR = 0x0099ff;
 // How long a notice stays in a music channel.
 const NOTICE_MS = 10_000;
-
-export interface PlayerView {
-  volume: number;
-  paused: boolean;
-  repeatMode: RepeatMode;
-  queue: { tracks: readonly unknown[] };
-}
 
 interface Location {
   messageId: string;
@@ -50,74 +31,6 @@ const GONE: ReadonlySet<unknown> = new Set([
 // The message is deleted or out of reach, so trying again is no use.
 const isGone = (error: unknown): boolean => typeof error === "object" && error !== null && "code" in error && GONE.has(error.code);
 
-// lavalink-client stores whatever was passed as requester; we pass the Discord user.
-export function requesterId(requester: unknown): string | undefined {
-  if (typeof requester !== "object" || requester === null || !("id" in requester)) return undefined;
-  const { id } = requester;
-  return typeof id === "string" && /^\d+$/.test(id) ? id : undefined;
-}
-
-function requesterField(track: Track, t: Translate): { name: string; value: string; inline: true }[] {
-  const name = t("PLAYER_REQUESTED_BY");
-  if (track.userData?.autoplay) return [{ name, value: t("AUTOPLAY_REQUESTER"), inline: true }];
-  const id = requesterId(track.requester);
-  return id ? [{ name, value: `<@${id}>`, inline: true }] : [];
-}
-
-function footerText(player: PlayerView, t: Translate, autoplay: boolean): string {
-  let text = t("PLAYER_VOLUME", player.volume);
-  if (player.repeatMode === "track") text += ` | 🔂 ${t("LOOP_STATUS_TRACK")}`;
-  if (player.repeatMode === "queue") text += ` | 🔁 ${t("LOOP_STATUS_QUEUE")}`;
-  if (autoplay) text += ` | 📻 ${t("AUTOPLAY_STATUS")}`;
-  return truncateText(text, EMBED_FOOTER_LIMIT);
-}
-
-export function buildPlayerEmbed(player: PlayerView, track: Track, { t, autoplay }: { t: Translate; autoplay: boolean }): EmbedBuilder {
-  const title = truncateText(track.info.title || t("UNKNOWN_TITLE"), EMBED_TITLE_LIMIT);
-  return new EmbedBuilder()
-    .setColor(COLOR)
-    .setTitle(truncateText(t("PLAYER_TITLE"), EMBED_TITLE_LIMIT))
-    .setDescription(`**${t("PLAYER_NOW_PLAYING")}:**\n${markdownLink(title, track.info.uri)}`)
-    .setThumbnail(safeLinkUrl(track.info.artworkUrl))
-    .addFields(
-      { name: t("PLAYER_ARTIST"), value: escapeTruncated(track.info.author || "Unknown", EMBED_FIELD_VALUE_LIMIT), inline: true },
-      { name: t("PLAYER_DURATION"), value: formatDuration(track.info.duration || 0), inline: true },
-      { name: t("PLAYER_QUEUE_COUNT"), value: t("PLAYER_SONGS_COUNT", player.queue.tracks.length), inline: true },
-      ...requesterField(track, t),
-    )
-    .setFooter({ text: footerText(player, t, autoplay) })
-    .setTimestamp();
-}
-
-// The player embed with the progress line under the title.
-export function buildProgressEmbed(player: PlayerView & ProgressView, track: Track, look: { t: Translate; autoplay: boolean }): EmbedBuilder {
-  const embed = buildPlayerEmbed(player, track, look);
-  return embed.setDescription(`${embed.data.description}\n\n${progressLine(player, track.info)}`);
-}
-
-function button(customId: string, emoji: string, style: ButtonStyle): ButtonBuilder {
-  return new ButtonBuilder().setCustomId(customId).setEmoji(emoji).setStyle(style);
-}
-
-const LOOP_EMOJI: Record<RepeatMode, string> = { off: "➡️", track: "🔂", queue: "🔁" };
-
-export function buildPlayerButtons(player: PlayerView): ActionRowBuilder<ButtonBuilder>[] {
-  return [
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      button("player:back", "⏮️", ButtonStyle.Secondary),
-      button("player:playpause", player.paused ? "▶️" : "⏸️", ButtonStyle.Primary),
-      button("player:skip", "⏭️", ButtonStyle.Secondary),
-      button("player:stop", "⏹️", ButtonStyle.Danger),
-    ),
-    new ActionRowBuilder<ButtonBuilder>().addComponents(
-      button("player:shuffle", "🔀", ButtonStyle.Secondary),
-      button("player:loop", LOOP_EMOJI[player.repeatMode], player.repeatMode === "off" ? ButtonStyle.Secondary : ButtonStyle.Success),
-      button("player:queue", "📜", ButtonStyle.Secondary),
-      button("player:clear", "🗑️", ButtonStyle.Secondary),
-    ),
-  ];
-}
-
 export interface PlayerMessageDeps {
   client: Pick<Client, "channels">;
   manager: Pick<LavalinkManager, "getPlayer">;
@@ -136,9 +49,8 @@ export class PlayerMessages {
     return this.#locations.has(guildId);
   }
 
-  #render(player: Player, track: Track) {
-    const autoplay = this.deps.state.isAutoplay(player.guildId);
-    return { embeds: [buildProgressEmbed(player, track, { t: this.deps.t, autoplay })], components: buildPlayerButtons(player) };
+  #render(player: Player, track: Track): CardMessage {
+    return buildPlayerCard(player, track, { t: this.deps.t, autoplay: this.deps.state.isAutoplay(player.guildId) });
   }
 
   async send(channel: SendableChannels, player: Player): Promise<Message | undefined> {

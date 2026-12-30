@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MessageFlags } from "discord.js";
+import type { Track } from "lavalink-client";
+import { buildPlayerCard } from "../discord/playerCard.ts";
 import { type PlayerHarness, startPlayerHarness } from "../testing/playerHarness.ts";
 import { contents, embedOf, playbackStub } from "../testing/playbackStubs.ts";
 import { handlePlayerButton, playerComponents } from "./player.ts";
@@ -137,5 +139,28 @@ describe("the rewind and forward buttons", () => {
     expect(contents(await press(h, "forward", null))).toEqual([h.ctx.t("NOT_IN_VOICE")]);
     Object.assign(h.player.queue.current?.info ?? {}, { isStream: true });
     expect(contents(await press(h, "forward"))).toEqual([h.ctx.t("SEEK_UNAVAILABLE")]);
+  });
+});
+
+describe("the more options menu", () => {
+  async function pick(h: PlayerHarness, value: string) {
+    const interaction = playbackStub({ customId: "player:more:0", values: [value] });
+    await handlePlayerButton(interaction, h.ctx);
+    return contents(interaction.calls);
+  }
+
+  test("runs what was picked, and gets a new id so it can be picked again", async () => {
+    const h = await start(["Song A", "Song B"]);
+    const id = () => /player:more:\d+/.exec(JSON.stringify(buildPlayerCard(h.player, h.player.queue.current as Track, { t: h.ctx.t, autoplay: false }).components))?.[0];
+    expect(id()).toBe("player:more:0");
+    expect(await pick(h, "loop")).toEqual([h.ctx.t("LOOP_TRACK_ENABLED")]);
+    expect(id()).toBe("player:more:1");
+    expect(await pick(h, "clear")).toEqual([h.ctx.t("QUEUE_CLEARED")]);
+    expect(id()).toBe("player:more:2");
+  });
+
+  test("ignores a value it does not know", async () => {
+    const h = await start(["Song A"]);
+    expect(await pick(h, "nonsense")).toEqual([]);
   });
 });

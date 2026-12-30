@@ -1,7 +1,7 @@
 // Playback history: every track a guild started, newest first, capped per guild.
 import type { Database } from "bun:sqlite";
 import type { Track } from "lavalink-client";
-import { requesterId } from "../discord/playerMessage.ts";
+import { requesterId } from "../discord/playerCard.ts";
 import { openStats, type PlayStats } from "./stats.ts";
 
 // What /history, the panel and the API list.

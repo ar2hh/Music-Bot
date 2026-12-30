@@ -4,7 +4,7 @@ import { type MusicChannelStore, openMusicChannels } from "../settings/musicChan
 import { discordError } from "../testing/discordStubs.ts";
 import { AVATAR, FakeChannel, fakeClient } from "../testing/musicChannelStubs.ts";
 import { GUILD, type PlayerHarness, startPlayerHarness } from "../testing/playerHarness.ts";
-import { buildPanel, MusicPanels, type PanelView } from "./musicPanel.ts";
+import { MusicPanels } from "./musicPanel.ts";
 import { PlayerMessages } from "./playerMessage.ts";
 
 const CHANNEL = "777777777777777777";
@@ -27,39 +27,6 @@ async function start(titles: string[] = [], bannerUrl: string | null = null) {
   cleanups.push(() => harness.close(), () => db.close(), () => panels.stop());
   return { harness, store, channel, other, client, panels, t };
 }
-
-const json = (view: PanelView) => ({ embed: view.embeds[0]?.toJSON(), rows: view.components.map((row) => row.toJSON().components) });
-const ids = (view: PanelView) => json(view).rows.map((row) => row.map((button) => ("custom_id" in button ? button.custom_id : "")));
-
-describe("buildPanel", () => {
-  test("idle: the hint, the picture and buttons that cannot be pressed", async () => {
-    const { t } = await start();
-    const { embed, rows } = json(buildPanel(undefined, { t, autoplay: false, bannerUrl: AVATAR }));
-    expect(embed?.description).toBe(t("MUSIC_IDLE"));
-    expect(embed?.image?.url).toBe(AVATAR);
-    expect(rows.flat().every((button) => button.disabled)).toBe(true);
-  });
-
-  test("playing: the song, its progress and how many songs wait, without listing them", async () => {
-    const { harness, t } = await start(["Now", "A", "B"]);
-    await harness.player.seek(90_000);
-    await harness.player.pause();
-    const view = buildPanel(harness.player, { t, autoplay: true, bannerUrl: AVATAR });
-    const { embed, rows } = json(view);
-    expect(embed?.description).toContain("[Now]");
-    expect(embed?.description).toEndWith("\n\n1:30 ━━━━━━━━🔘──────── 3:00");
-    expect(embed?.fields?.map((field) => field.value)).toContain("2 songs");
-    expect(JSON.stringify(embed)).not.toContain("1. A");
-    expect(embed?.image).toBeUndefined();
-    expect(embed?.timestamp).toBeUndefined();
-    expect(rows.flat().some((button) => button.disabled)).toBe(false);
-    expect(ids(view)).toEqual([
-      ["player:back", "player:playpause", "player:skip", "player:stop", "player:replay"],
-      ["player:shuffle", "player:loop", "player:queue", "player:clear", "player:autoplay"],
-      ["player:rewind", "player:forward", "player:volumedown", "player:volumeup"],
-    ]);
-  });
-});
 
 describe("MusicPanels", () => {
   test("posts once, then edits that message, and leaves out edits that change nothing", async () => {
@@ -210,4 +177,26 @@ test("quiet notices are left out in the music channel only; others still show th
   harness.player.textChannelId = other.id;
   await messages.sendToPlayerChannel(GUILD, "queue ended", { quiet: true });
   expect(other.posted.size).toBe(1);
+});
+
+test("a panel in the old embed layout is replaced by a card", async () => {
+  const { panels, channel, store } = await start();
+  channel.posted.set("1000", { embeds: [] });
+  store.setMessage(GUILD, CHANNEL, "1000");
+  const { edit } = channel.messages;
+  channel.messages.edit = (id, options) => (id === "1000" ? Promise.reject(Object.assign(new Error("Invalid Form Body"), { status: 400, code: 50035 })) : edit(id, options));
+  await panels.refresh(GUILD);
+  expect(store.get(GUILD)?.messageId).toBe(`${CHANNEL}-m1`);
+  expect([...channel.posted.keys()]).toEqual([`${CHANNEL}-m1`]);
+});
+
+test("the panel shows the bot's picture when idle and the song when playing", async () => {
+  const idle = await start();
+  await idle.panels.refresh(GUILD);
+  expect(JSON.stringify([...idle.channel.posted.values()])).toContain(AVATAR);
+  const playing = await start(["Now", "A", "B"]);
+  await playing.panels.refresh(GUILD);
+  const shown = JSON.stringify([...playing.channel.posted.values()]);
+  expect(shown).toContain("[Now]");
+  expect(shown).toContain("2 songs");
 });

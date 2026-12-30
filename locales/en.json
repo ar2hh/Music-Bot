@@ -51,6 +51,8 @@
     "PLAYER_VOLUME": "Volume: {0}%",
     "PLAYER_QUEUE_DISPLAY": "📜 **Queue:**\n{0}",
     "PLAYER_QUEUE_MORE": "... and {0} more",
+    "PLAYER_MORE": "More options",
+    "PLAYER_MENU_REPLAY": "Play from the start",
     "NOWPLAYING_AUTHOR": "Author",
     "NOWPLAYING_DURATION": "Duration",
     "NOWPLAYING_REQUESTED_BY": "Requested by",

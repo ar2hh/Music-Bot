@@ -1,16 +1,19 @@
-// The player message buttons (player:<action>). Rules live in player/actions.ts.
+// The player message buttons (player:<action>) and its menu, whose values are the same actions. Rules live in player/actions.ts.
 import type { Player } from "lavalink-client";
 import { type PlaybackContext, type PlayerAction, resultText } from "../commands/playbackContext.ts";
 import { replaySong } from "../commands/queueEdit.ts";
 import { seekBy } from "../commands/seek.ts";
 import { replySkip, replyStop, type VoteView } from "../commands/voteSkip.ts";
 import { replyEphemeral, requirePlayer, requireSameVoice } from "../discord/guards.ts";
+import { renewMenu } from "../discord/playerCard.ts";
 import { back, clear, cycleLoop, setVolume, shuffle, toggleAutoplay, togglePause } from "../player/actions.ts";
 import type { ComponentHandler } from "./index.ts";
 import { replyQueue } from "./queue.ts";
 
 export interface PlayerButtonView extends VoteView {
   customId: string;
+  // Only the menu has values.
+  values?: readonly string[];
 }
 
 type Press = (interaction: PlayerButtonView, player: Player, ctx: PlaybackContext) => Promise<unknown>;
@@ -47,9 +50,15 @@ const BUTTONS = new Map<string, Press>([
 ]);
 
 export async function handlePlayerButton(interaction: PlayerButtonView, ctx: PlaybackContext): Promise<void> {
-  const press = BUTTONS.get(interaction.customId.split(":")[1] ?? "");
+  const [, action = ""] = interaction.customId.split(":");
+  const isMenu = action === "more";
+  const press = BUTTONS.get((isMenu ? interaction.values?.[0] : action) ?? "");
   if (!press) return;
   const player = await requirePlayer(interaction, ctx);
+  if (player && isMenu) {
+    renewMenu(player);
+    ctx.lifecycle.schedulePlayerUpdate(player.guildId, 0);
+  }
   if (!player || !(await requireSameVoice(interaction, player, ctx))) return;
   await press(interaction, player, ctx);
 }

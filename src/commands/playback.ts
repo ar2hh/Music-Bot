@@ -1,9 +1,7 @@
 // Playback control slash commands. Rules live in player/actions.ts; these only check, run and reply.
 import { MessageFlags, SlashCommandBuilder } from "discord.js";
-import type { RepeatMode } from "lavalink-client";
 import { replyEphemeral, requirePlayer } from "../discord/guards.ts";
-import { buildProgressEmbed } from "../discord/playerMessage.ts";
-import type { MessageKey } from "../i18n.ts";
+import { buildPlayerCard } from "../discord/playerCard.ts";
 import { replyQueue } from "../interactions/queue.ts";
 import {
   back,
@@ -72,11 +70,6 @@ const queue: PlaybackCommand = {
   },
 };
 
-const LOOP_FIELD: Record<Exclude<RepeatMode, "off">, { icon: string; key: MessageKey }> = {
-  track: { icon: "🔂", key: "LOOP_STATUS_TRACK" },
-  queue: { icon: "🔁", key: "LOOP_STATUS_QUEUE" },
-};
-
 const nowplaying: PlaybackCommand = {
   data: new SlashCommandBuilder().setName("nowplaying").setDescription("Shows information about the currently playing song."),
   async execute(interaction, ctx) {
@@ -87,13 +80,9 @@ const nowplaying: PlaybackCommand = {
       await replyEphemeral(interaction, resultText(ctx.t, result));
       return;
     }
-    const { track, autoplay, repeatMode } = result.snapshot;
-    const embed = buildProgressEmbed(player, track, { t: ctx.t, autoplay });
-    if (repeatMode !== "off") {
-      const { icon, key } = LOOP_FIELD[repeatMode];
-      embed.addFields({ name: ctx.t("LOOP_STATUS"), value: `${icon} ${ctx.t(key)}`, inline: true });
-    }
-    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
+    const { track, autoplay } = result.snapshot;
+    const message = buildPlayerCard(player, track, { t: ctx.t, autoplay }, { controls: false });
+    await interaction.reply({ ...message, flags: [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral] });
   },
 };
 

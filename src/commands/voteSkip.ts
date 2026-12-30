@@ -3,7 +3,7 @@
 import { PermissionFlagsBits } from "discord.js";
 import type { LavalinkManager, Player } from "lavalink-client";
 import { replyEphemeral } from "../discord/guards.ts";
-import { requesterId } from "../discord/playerMessage.ts";
+import { requesterId } from "../discord/playerCard.ts";
 import type { MessageKey } from "../i18n.ts";
 import { type ActionResult, skip } from "../player/actions.ts";
 import { type ListenerView, type PlaybackContext, type PlayerAction, resultText, stopPlayback } from "./playbackContext.ts";

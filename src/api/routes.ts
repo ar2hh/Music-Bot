@@ -4,7 +4,7 @@ import type { Player, Track, UnresolvedTrack } from "lavalink-client";
 import { collectStatus, scrub, statusSecrets } from "../commands/status.ts";
 import { stopPlayback } from "../commands/playbackContext.ts";
 import { createGuildPlayer, searchTracks, showPlayer, type TrackSearch } from "../discord/guildPlayer.ts";
-import { requesterId } from "../discord/playerMessage.ts";
+import { requesterId } from "../discord/playerCard.ts";
 import { isAlone, startEmptyChannelTimer } from "../events/voiceStateUpdate.ts";
 import { checkPlaybackQuery } from "../guards/query.ts";
 import { HISTORY_LIMIT } from "../history/store.ts";

@@ -5,6 +5,7 @@ import { resetVotesOnStart } from "./commands/voteSkip.ts";
 import { type Config, ConfigError, loadConfig } from "./config.ts";
 import { openDatabase } from "./db.ts";
 import { rejoinAfterErrorDestroy } from "./discord/alwaysOn.ts";
+import { loadCoverColor } from "./discord/coverColor.ts";
 import { type BotContext, createBotContext } from "./discord/context.ts";
 import { MusicPanels } from "./discord/musicPanel.ts";
 import { PlayerMessages } from "./discord/playerMessage.ts";
@@ -100,6 +101,10 @@ function wirePlayback(ctx: BotContext, db: Database): void {
   resetVotesOnStart(lavalink.manager);
   // /stop and an empty channel end the player without a queue end.
   lavalink.manager.on("playerDestroy", (player) => ctx.panels.schedule(player.guildId));
+  // The card shows at once, and takes the colour of the cover as soon as it is known.
+  lavalink.manager.on("trackStart", (player, track) => {
+    void loadCoverColor(track?.info.artworkUrl).then((found) => found && ctx.lifecycle.schedulePlayerUpdate(player.guildId, 0));
+  });
   rejoinAfterErrorDestroy(ctx);
   // lavalink-client needs the raw voice packets to connect audio.
   client.on("raw", (packet: unknown) => {

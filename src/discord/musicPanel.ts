@@ -1,13 +1,13 @@
 // The panel of a server's music channel: one message that always shows the player, playing or idle.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Client, EmbedBuilder, type GuildTextBasedChannel, RESTJSONErrorCodes } from "discord.js";
-import type { LavalinkManager, Player } from "lavalink-client";
+import { type Client, type GuildTextBasedChannel, RESTJSONErrorCodes, type SendableChannels } from "discord.js";
+import type { LavalinkManager } from "lavalink-client";
 import { logger } from "../logger.ts";
 import type { PlayerState } from "../player/state.ts";
 import type { MusicChannel, MusicChannelStore } from "../settings/musicChannels.ts";
-import { buildProgressEmbed } from "./playerMessage.ts";
+import { buildIdleCard, buildPlayerCard } from "./playerCard.ts";
 import type { Translate } from "./text.ts";
+import type { CardMessage } from "./theme.ts";
 
-const COLOR = 0x0099ff;
 // Bursts of changes become one edit.
 const REFRESH_DELAY_MS = 500;
 // A deleted panel comes back, but not in an endless fight with whatever deletes it.
@@ -18,47 +18,6 @@ const MAX_REPOSTS = 5;
 const PAGE_SIZE = 100;
 const MAX_PAGES = 10;
 
-export interface PanelView {
-  embeds: EmbedBuilder[];
-  components: ActionRowBuilder<ButtonBuilder>[];
-}
-
-interface PanelLook {
-  t: Translate;
-  autoplay: boolean;
-  // The server's own picture, or the bot's avatar.
-  bannerUrl: string | null;
-}
-
-function panelButtons(player: Player | undefined, autoplay: boolean): ActionRowBuilder<ButtonBuilder>[] {
-  const mode = player?.repeatMode ?? "off";
-  const button = (action: string, emoji: string, style = ButtonStyle.Secondary): ButtonBuilder =>
-    new ButtonBuilder().setCustomId(`player:${action}`).setEmoji(emoji).setStyle(style).setDisabled(!player);
-  const row = (...buttons: ButtonBuilder[]): ActionRowBuilder<ButtonBuilder> => new ActionRowBuilder<ButtonBuilder>().addComponents(buttons);
-  return [
-    row(button("back", "⏮️"), button("playpause", player?.paused ? "▶️" : "⏸️", ButtonStyle.Primary), button("skip", "⏭️"), button("stop", "⏹️", ButtonStyle.Danger), button("replay", "🔄")),
-    row(
-      button("shuffle", "🔀"),
-      button("loop", mode === "track" ? "🔂" : "🔁", mode === "off" ? ButtonStyle.Secondary : ButtonStyle.Success),
-      button("queue", "📜"),
-      button("clear", "🗑️"),
-      button("autoplay", "📻", autoplay ? ButtonStyle.Success : ButtonStyle.Secondary),
-    ),
-    row(button("rewind", "⏪"), button("forward", "⏩"), button("volumedown", "🔉"), button("volumeup", "🔊")),
-  ];
-}
-
-export function buildPanel(player: Player | undefined, { t, autoplay, bannerUrl }: PanelLook): PanelView {
-  const track = player?.queue.current;
-  if (!player || !track) {
-    const embed = new EmbedBuilder().setColor(COLOR).setTitle(t("PLAYER_TITLE")).setDescription(t("MUSIC_IDLE")).setImage(bannerUrl);
-    return { embeds: [embed], components: panelButtons(undefined, false) };
-  }
-  // Without the time, an unchanged panel renders the same and is not sent again.
-  const embed = buildProgressEmbed(player, track, { t, autoplay }).setTimestamp(null);
-  return { embeds: [embed], components: panelButtons(player, autoplay) };
-}
-
 export interface MusicPanelDeps {
   client: Pick<Client, "channels" | "user">;
   manager: Pick<LavalinkManager, "getPlayer">;
@@ -68,6 +27,8 @@ export interface MusicPanelDeps {
 }
 
 const hasCode = (error: unknown, code: number): boolean => typeof error === "object" && error !== null && "code" in error && error.code === code;
+// Discord refuses to turn a message in the old embed layout into a card.
+const isRefused = (error: unknown): boolean => typeof error === "object" && error !== null && "status" in error && error.status === 400;
 
 // Deletes what came after a message: from people, other bots and this one. Pinned and system messages stay, and Discord
 // refuses the ones older than 14 days.
@@ -132,35 +93,47 @@ export class MusicPanels {
     return next;
   }
 
-  #render(entry: MusicChannel): PanelView {
-    const avatar = this.deps.client.user?.displayAvatarURL({ size: 512 }) ?? null;
-    return buildPanel(this.deps.manager.getPlayer(entry.guildId), {
-      t: this.deps.t,
-      autoplay: this.deps.state.isAutoplay(entry.guildId),
-      bannerUrl: entry.bannerUrl ?? avatar,
-    });
+  #render({ guildId, bannerUrl }: MusicChannel): CardMessage {
+    const { t, state, manager, client } = this.deps;
+    const player = manager.getPlayer(guildId);
+    const track = player?.queue.current;
+    if (player && track) return buildPlayerCard(player, track, { t, autoplay: state.isAutoplay(guildId) });
+    return buildIdleCard(t, { bannerUrl, avatarUrl: client.user?.displayAvatarURL({ size: 512 }) ?? null });
   }
 
   async #sync(guildId: string): Promise<void> {
     const entry = this.deps.store.get(guildId);
     const channel = entry && this.deps.client.channels.cache.get(entry.channelId);
-    if (!entry || !channel?.isSendable()) return;
+    if (entry && channel?.isSendable()) await this.#showIn(channel, entry);
+  }
+
+  async #showIn(channel: SendableChannels, entry: MusicChannel): Promise<void> {
+    const { guildId } = entry;
     const view = this.#render(entry);
     const shown = JSON.stringify([entry.channelId, view]);
-    if (entry.messageId) {
-      if (this.#shown.get(guildId) === shown) return;
-      try {
-        await channel.messages.edit(entry.messageId, view);
-        this.#shown.set(guildId, shown);
-        return;
-      } catch (error) {
-        if (!hasCode(error, RESTJSONErrorCodes.UnknownMessage)) throw error;
-      }
-    }
+    if (entry.messageId && this.#shown.get(guildId) === shown) return;
+    const edited = entry.messageId ? await this.#edit(channel, entry.messageId, view) : "gone";
+    if (edited === "done" || (await this.#post(channel, entry, view))) this.#shown.set(guildId, shown);
+    if (edited === "refused") await this.deleteMessage(entry);
+  }
+
+  // False when the music channel was turned off or moved while the message was on its way.
+  async #post(channel: SendableChannels, { guildId, channelId }: MusicChannel, view: CardMessage): Promise<boolean> {
     const message = await channel.send(view);
-    // Turned off or moved while the message was on its way.
-    if (this.deps.store.setMessage(guildId, entry.channelId, message.id)) this.#shown.set(guildId, shown);
-    else await message.delete();
+    const kept = this.deps.store.setMessage(guildId, channelId, message.id);
+    if (!kept) await message.delete();
+    return kept;
+  }
+
+  async #edit(channel: SendableChannels, messageId: string, view: CardMessage): Promise<"done" | "gone" | "refused"> {
+    try {
+      await channel.messages.edit(messageId, view);
+      return "done";
+    } catch (error) {
+      if (hasCode(error, RESTJSONErrorCodes.UnknownMessage)) return "gone";
+      if (isRefused(error)) return "refused";
+      throw error;
+    }
   }
 
   async #catchUp(guildId: string): Promise<void> {

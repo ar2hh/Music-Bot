@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { MessageFlags } from "discord.js";
 import { GUILD, type PlayerHarness, startPlayerHarness, VOICE, waitUntil } from "../testing/playerHarness.ts";
-import { contents, embedOf, ephemeralReply as ephemeral, playbackStub } from "../testing/playbackStubs.ts";
+import { cardText, contents, embedOf, ephemeralReply as ephemeral, playbackStub } from "../testing/playbackStubs.ts";
 import { playback, playbackCommands } from "./playback.ts";
 
 let harness: PlayerHarness | undefined;
@@ -92,7 +92,7 @@ describe("player checks", () => {
     for (const command of [playback.queue, playback.nowplaying]) {
       const interaction = playbackStub({ voiceChannelId: null });
       await command.execute(interaction, h.ctx);
-      expect(embedOf(interaction.calls[0]?.options)).toBeDefined();
+      expect(interaction.calls[0]?.options.components?.length).toBeGreaterThan(0);
     }
   });
 });
@@ -150,26 +150,17 @@ describe("/back", () => {
 });
 
 describe("/nowplaying", () => {
-  test("shows the player embed with the loop mode as an extra field", async () => {
+  test("shows the player card privately, with the loop mode and without buttons", async () => {
     const h = await start(["Song A", "Song B"]);
     await h.player.setRepeatMode("track");
     const interaction = playbackStub();
     await playback.nowplaying.execute(interaction, h.ctx);
-
     const [call] = interaction.calls;
     expect(call?.method).toBe("reply");
-    expect(call?.options.flags).toBe(MessageFlags.Ephemeral);
-    const embed = embedOf(call?.options);
-    expect(embed?.description).toContain("Song A");
-    expect(embed?.fields?.at(-1)).toEqual({ name: "Loop Mode", value: "🔂 Track", inline: true });
-  });
-
-  test("leaves the loop field out when loop is off", async () => {
-    const h = await start(["Song A"]);
-    const interaction = playbackStub();
-    await playback.nowplaying.execute(interaction, h.ctx);
-    const names = embedOf(interaction.calls[0]?.options)?.fields?.map((field) => field.name);
-    expect(names).not.toContain("Loop Mode");
+    expect(call?.options.flags).toEqual([MessageFlags.IsComponentsV2, MessageFlags.Ephemeral]);
+    expect(cardText(call?.options)).toContain("Song A");
+    expect(cardText(call?.options)).toContain("Loop: track");
+    expect(JSON.stringify(call?.options.components)).not.toContain("player:");
   });
 
   test("an idle player answers NOTHING_PLAYING", async () => {

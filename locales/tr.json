@@ -51,6 +51,8 @@
     "PLAYER_VOLUME": "Ses: % {0}",
     "PLAYER_QUEUE_DISPLAY": "📜 **Kuyruk:**\n{0}",
     "PLAYER_QUEUE_MORE": "... ve {0} tane daha",
+    "PLAYER_MORE": "Diğer seçenekler",
+    "PLAYER_MENU_REPLAY": "Baştan çal",
     "NOWPLAYING_AUTHOR": "Yazar",
     "NOWPLAYING_DURATION": "Süre",
     "NOWPLAYING_REQUESTED_BY": "İstek Şarkı",

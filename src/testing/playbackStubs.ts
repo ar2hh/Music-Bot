@@ -76,3 +76,14 @@ export function embedOf(options: Call["options"] | undefined): APIEmbed | undefi
   const embed: JSONEncodable<APIEmbed> | APIEmbed | undefined = options?.embeds?.[0];
   return embed && "toJSON" in embed ? embed.toJSON() : embed;
 }
+
+interface CardPart {
+  content?: string;
+  components?: CardPart[];
+}
+
+// Every text of a card message, in order.
+export function cardText(message: { components?: unknown } | undefined): string {
+  const texts = (part: CardPart): string[] => [...(part.content === undefined ? [] : [part.content]), ...(part.components ?? []).flatMap(texts)];
+  return texts(JSON.parse(JSON.stringify({ components: message?.components })) as CardPart).join("\n");
+}
