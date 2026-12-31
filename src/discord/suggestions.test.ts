@@ -124,7 +124,7 @@ describe("suggestSongs", () => {
   });
 
   test("a colon in a title is no link", async () => {
-    expect((await ask("Re:Zero opening")).searches).toBe(1);
+    expect((await ask("Re:Zero opening")).searches).toBeGreaterThan(0);
   });
 
   test("falls back to what the server played before", async () => {

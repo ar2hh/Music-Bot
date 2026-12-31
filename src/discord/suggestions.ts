@@ -1,11 +1,10 @@
 // Song suggestions while someone types /play. Discord asks on every pause in typing, so most of those questions are
 // answered without a search: YouTube slows down or blocks servers that search too much, and then nothing plays.
 import { PermissionFlagsBits } from "discord.js";
-import { DefaultSources } from "lavalink-client";
 import type { HistoryStore } from "../history/store.ts";
 import type { Lavalink } from "../lavalink/manager.ts";
 import { logger } from "../logger.ts";
-import { searchTracks } from "./guildPlayer.ts";
+import { hasSourcePrefix, searchTracks } from "./guildPlayer.ts";
 import { isPermitted, memberRoleIds, type PermissionSubject } from "./guards.ts";
 import { formatDuration, truncateText } from "./text.ts";
 
@@ -154,9 +153,6 @@ function playedHere(history: Pick<HistoryStore, "list">, guildId: string, key: s
   const played = history.list(guildId, { limit: 200, offset: 0 }).flatMap(({ title, author, uri, durationMs }) => (uri ? [{ title, author, uri, durationMs }] : []));
   return played.filter((song) => includesWords(song, key));
 }
-
-// "deezer: song" asks for a source by name, which the node may not have.
-const hasSourcePrefix = (text: string): boolean => Object.hasOwn(DefaultSources, (/^([a-z ]+):/i.exec(text)?.[1] ?? "").trim().toLowerCase());
 
 const isLinkOrTooShort = (text: string): boolean => text.length < MIN_LENGTH || text.length > MAX_LENGTH || /^[a-z]+:\/\/|^www\.|^[a-z]+search:/i.test(text) || hasSourcePrefix(text);
 

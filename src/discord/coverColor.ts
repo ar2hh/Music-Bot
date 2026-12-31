@@ -8,7 +8,7 @@ const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_PIXELS = 5000 * 5000;
 const MAX_CACHED = 500;
 // Covers come from whatever a track names, so only the picture servers of the music sites are asked.
-const HOSTS = [/^i\.ytimg\.com$/, /^img\.youtube\.com$/, /^lh3\.googleusercontent\.com$/, /^yt3\.(ggpht|googleusercontent)\.com$/, /\.sndcdn\.com$/, /^i\.scdn\.co$/, /\.bcbits\.com$/, /^static-cdn\.jtvnw\.net$/];
+const HOSTS = [/^i\.ytimg\.com$/, /^img\.youtube\.com$/, /^lh3\.googleusercontent\.com$/, /^yt3\.(ggpht|googleusercontent)\.com$/, /\.sndcdn\.com$/, /^i\.scdn\.co$/, /\.bcbits\.com$/, /^static-cdn\.jtvnw\.net$/, /^c\.saavncdn\.com$/];
 
 type Rgb = readonly [number, number, number];
 

@@ -1,6 +1,6 @@
 // Player plumbing shared by /play, /search and the search picker: create, search, show, fail.
 import type { Channel, MessageFlags } from "discord.js";
-import type { Player, SearchResult, TrackRequester } from "lavalink-client";
+import { DefaultSources, type Player, type SearchPlatform, type SearchResult, type TrackRequester } from "lavalink-client";
 import type { Config } from "../config.ts";
 import type { Lavalink } from "../lavalink/manager.ts";
 import { logger } from "../logger.ts";
@@ -57,15 +57,36 @@ export function playerInChannel(ctx: PlayerContext, place: PlayerPlace): { playe
 
 export type TrackSearch = Pick<SearchResult, "loadType" | "tracks" | "playlist">;
 
+// Asked in turn when the default platform finds nothing for a song name: a platform can be up and still answer every search
+// with nothing.
+const FALLBACKS: readonly SearchPlatform[] = ["ytmsearch", "scsearch"];
+
+// "deezer: song" asks for a source by name.
+export const hasSourcePrefix = (text: string): boolean => Object.hasOwn(DefaultSources, (/^([a-z ]+):/i.exec(text)?.[1] ?? "").trim().toLowerCase());
+
+type Searcher = Pick<Player, "search" | "LavalinkManager">;
+
 // Unresolved tracks (only the client-side Bandcamp search returns them) cannot be queued as they are.
-export async function searchTracks(
-  player: Pick<Player, "search" | "LavalinkManager">,
-  query: string,
-  requester: TrackRequester,
-): Promise<TrackSearch> {
-  const result = await player.search({ query }, requester);
+async function searchOn(player: Searcher, query: string | { query: string; source: SearchPlatform }, requester: TrackRequester): Promise<TrackSearch> {
+  const result = await player.search(typeof query === "string" ? { query } : query, requester);
   const isTrack = player.LavalinkManager.utils.isTrack.bind(player.LavalinkManager.utils);
   return { loadType: result.loadType, playlist: result.playlist, tracks: result.tracks.filter(isTrack) };
+}
+
+export async function searchTracks(player: Searcher, query: string, requester: TrackRequester): Promise<TrackSearch> {
+  const first = await searchOn(player, query, requester);
+  // A link, or a platform chosen by name, means that one and no other.
+  if (first.tracks.length > 0 || /^[a-z]+:\/\//i.test(query) || hasSourcePrefix(query)) return first;
+  const asked = player.LavalinkManager.options.playerOptions?.defaultSearchPlatform;
+  for (const source of FALLBACKS.filter((platform) => platform !== asked)) {
+    try {
+      const found = await searchOn(player, { query, source }, requester);
+      if (found.tracks.length > 0) return found;
+    } catch (error) {
+      logger.debug(`Could not search on ${source} instead:`, error);
+    }
+  }
+  return first;
 }
 
 // Refreshes the guild's player message, or posts one in the channel the request came from.

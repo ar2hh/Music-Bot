@@ -3,7 +3,7 @@ import type { Player } from "lavalink-client";
 import { enqueue } from "../player/actions.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type LavalinkHarness, startLavalinkHarness, testContext } from "../testing/lavalinkHarness.ts";
-import { requestSongs } from "./guildPlayer.ts";
+import { requestSongs, searchTracks } from "./guildPlayer.ts";
 
 let harness: LavalinkHarness | undefined;
 
@@ -63,5 +63,43 @@ describe("requestSongs", () => {
     expect(manager.getPlayer(GUILD)).toBeUndefined();
     await ask("Song A", "v2");
     expect(await ask("Song B", "v1")).toBeUndefined();
+  });
+});
+
+describe("searchTracks", () => {
+  // Only these platforms find anything; the others answer with nothing, or refuse.
+  async function search(query: string, { finds = [] as string[], refuses = [] as string[] } = {}) {
+    harness = await startLavalinkHarness([]);
+    const { manager } = harness;
+    manager.options.playerOptions = { ...manager.options.playerOptions, defaultSearchPlatform: "jssearch" };
+    const asked: string[] = [];
+    const answer = (request: unknown) => {
+      const { source = "default" } = request as { source?: string };
+      asked.push(source);
+      if (refuses.includes(source)) return Promise.reject(new Error(`Lavalink Node has not '${source}' enabled`));
+      return Promise.resolve({ loadType: "search", playlist: null, tracks: finds.includes(source) ? [testTrackOn(source)] : [] });
+    };
+    const testTrackOn = (source: string) => ({ encoded: source, info: { title: source } });
+    const found = await searchTracks({ LavalinkManager: manager, search: answer as unknown as Player["search"] }, query, { id: "u1" });
+    return { asked, found: found.tracks.map((track) => track.info.title) };
+  }
+
+  test("asks the default platform only, when it finds something", async () => {
+    expect(await search("believer", { finds: ["default", "ytmsearch"] })).toEqual({ asked: ["default"], found: ["default"] });
+  });
+
+  test("tries YouTube Music, then SoundCloud, also when one is not available", async () => {
+    expect(await search("believer", { finds: ["ytmsearch", "scsearch"] })).toEqual({ asked: ["default", "ytmsearch"], found: ["ytmsearch"] });
+    await harness?.close();
+    expect(await search("believer", { finds: ["scsearch"], refuses: ["ytmsearch"] })).toEqual({ asked: ["default", "ytmsearch", "scsearch"], found: ["scsearch"] });
+    await harness?.close();
+    expect(await search("gibberish")).toEqual({ asked: ["default", "ytmsearch", "scsearch"], found: [] });
+  });
+
+  test("a link or a platform chosen by name is not looked for elsewhere", async () => {
+    for (const query of ["https://www.jiosaavn.com/song/x/y", "deezer: believer", "jssearch:believer"]) {
+      expect(await search(query, { finds: ["ytmsearch"] })).toEqual({ asked: ["default"], found: [] });
+      await harness?.close();
+    }
   });
 });

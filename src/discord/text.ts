@@ -50,6 +50,7 @@ const SITE_NAMES = new Map(Object.entries({
   spotify: "Spotify",
   applemusic: "Apple Music",
   deezer: "Deezer",
+  jiosaavn: "JioSaavn",
 }));
 
 export function siteLink(source: string | null | undefined, uri: unknown): string | undefined {
