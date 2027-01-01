@@ -59,3 +59,6 @@ export type ApiContext = Pick<BotContext, "state" | "lifecycle" | "t"> & {
     ws: { ping: number };
   };
 };
+
+// The name the bot has in Discord right now; "Music Bot" until Discord has sent its user.
+export const botName = (ctx: Pick<ApiContext, "client">): string => ctx.client.user?.username ?? "Music Bot";

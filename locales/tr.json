@@ -165,7 +165,7 @@
     "HELP_QUEUE": "**Kuyruk**\n`/queue` sıradakileri gösterir\n`/remove` `/move` kuyruktaki bir şarkıyı değiştirir\n`/shuffle` `/clear` kuyruğu karıştırır veya temizler\n`/loop` `/autoplay` tekrarlar veya benzer şarkılar ekler\n`/history` son çalınan şarkıları gösterir",
     "HELP_SOUND": "**Ses**\n`/volume` ses düzeyini ayarlar\n`/filter` bas güçlendirme gibi efektler ekler\n`/lyrics` şarkının sözlerini gösterir\n`/nowplaying` çalan şarkıyı gösterir",
     "HELP_SERVER": "**Sunucu**\n`/setup` müzik kanalı oluşturur (yöneticiler)\n`/247` botu ses kanalında tutar (yöneticiler)\n`/status` `/about` botun durumunu gösterir",
-    "PANEL_TITLE": "Music Bot Kontrol Paneli",
+    "PANEL_TITLE": "{0} Kontrol Paneli",
     "PANEL_SKIP_TO_CONTENT": "Ana içeriğe geç",
     "PANEL_SIGN_IN_TITLE": "Giriş yap",
     "PANEL_SIGN_IN_DESC": "API tokeninizle bağlanın. Bu tarayıcıda kalır ve yalnızca Authorization başlığında gönderilir.",

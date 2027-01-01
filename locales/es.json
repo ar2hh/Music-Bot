@@ -165,7 +165,7 @@
     "HELP_QUEUE": "**Cola**\n`/queue` muestra lo que viene después\n`/remove` `/move` cambian una canción de la cola\n`/shuffle` `/clear` mezclan o vacían la cola\n`/loop` `/autoplay` repiten o añaden canciones parecidas\n`/history` muestra las canciones recientes",
     "HELP_SOUND": "**Sonido**\n`/volume` ajusta el volumen\n`/filter` añade efectos como más graves\n`/lyrics` muestra la letra de la canción\n`/nowplaying` muestra la canción actual",
     "HELP_SERVER": "**Servidor**\n`/setup` crea un canal de música (administradores)\n`/247` mantiene el bot en el canal de voz (administradores)\n`/status` `/about` muestran cómo está el bot",
-    "PANEL_TITLE": "Panel de control de Music Bot",
+    "PANEL_TITLE": "Panel de control de {0}",
     "PANEL_SKIP_TO_CONTENT": "Ir al contenido principal",
     "PANEL_SIGN_IN_TITLE": "Iniciar sesión",
     "PANEL_SIGN_IN_DESC": "Conéctate con tu token de API. Se queda en este navegador y solo se envía en la cabecera Authorization.",
