@@ -109,6 +109,15 @@ async function skipDone(player: Player): Promise<void> {
   if (other?.ballot === "skip") await other.work.catch(() => {});
 }
 
+// Another vote may have started it while this one was counted: then its result is enough, except a skip's for a stop.
+async function runOrJoin(player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<ActionResult> {
+  const other = running.get(player);
+  if (!other) return runOnce(player, ctx, ballot);
+  if (ballot === "skip" || other.ballot === "stop") return other.work;
+  await skipDone(player);
+  return runOrJoin(player, ctx, ballot);
+}
+
 async function replyBallot(interaction: VoteView, player: Player, ctx: PlaybackContext, ballot: Ballot): Promise<void> {
   if (ballot === "stop") await skipDone(player);
   if (!running.has(player)) {
@@ -117,8 +126,7 @@ async function replyBallot(interaction: VoteView, player: Player, ctx: PlaybackC
     const voter = ballot === "stop" || hasNext ? voterOf(interaction, player) : undefined;
     if (voter && !(await castVote(interaction, ctx, { player, ballot, voter }))) return;
   }
-  // Looked up again: another vote may have started it while this one was counted.
-  const result = await (running.get(player)?.work ?? runOnce(player, ctx, ballot));
+  const result = await runOrJoin(player, ctx, ballot);
   await replyEphemeral(interaction, resultText(ctx.t, result));
 }
 

@@ -7,7 +7,7 @@ import type { MessageKey } from "../i18n.ts";
 import { logger } from "../logger.ts";
 import { type ActionContext, enqueue } from "../player/actions.ts";
 import { type Deletable, deleteLater } from "./deleteLater.ts";
-import { type PlayerContext, type PlayerPlace, requestSongs } from "./guildPlayer.ts";
+import { type PlayerContext, type PlayerPlace, requestSongs, TooManyRequests } from "./guildPlayer.ts";
 import { isPermitted, lavalinkErrorKey, type MemberRoles, memberRoleIds } from "./guards.ts";
 import type { MusicPanels } from "./musicPanel.ts";
 import { notice as noticeCard } from "./theme.ts";
@@ -90,6 +90,7 @@ async function answerTo(message: MusicMessage, ctx: MusicRequestContext): Promis
   try {
     return await queueSong(ctx, place, message.content, message.author);
   } catch (error) {
+    if (error instanceof TooManyRequests) return { key: "TOO_MANY_REQUESTS" };
     logger.error("Error in a music channel request:", error);
     return { key: lavalinkErrorKey(error) };
   }

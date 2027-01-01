@@ -19,8 +19,9 @@ function hasSearchPrefix(value: string): boolean {
   return SEARCH_PREFIXES.some((prefix) => lower.startsWith(prefix));
 }
 
+// Lowercased like lavalink-client does, which turns signs such as the Kelvin sign into plain letters.
 function stripToken(token: string): string {
-  return token.replace(/^[<("'`]+|[>)"',`]+$/g, "");
+  return token.toLowerCase().replace(/^[<("'`]+|[>)"',`]+$/g, "");
 }
 
 // Throws on a token that looks like a URL but does not parse.
@@ -35,13 +36,16 @@ function parseUrlToken(token: string): URL | null {
 // lavalink-client drops prefixes such as "ytsearch:" and "link:" in front of an address and loads what is left.
 const PREFIXED = /^[a-z][a-z0-9+.-]*:(?!\/\/)(.+)$/i;
 
+// lavaplayer fetches icy:// as http://.
+const WEB_PROTOCOLS = new Set(["http:", "https:", "icy:"]);
+
 async function isTokenAllowed(token: string): Promise<boolean> {
   const behindPrefix = PREFIXED.exec(stripToken(token))?.[1];
   if (behindPrefix && !(await isTokenAllowed(behindPrefix))) return false;
   const url = parseUrlToken(token);
   if (!url) return true;
   if (BLOCKED_PROTOCOLS.has(url.protocol)) return false;
-  if (url.protocol !== "http:" && url.protocol !== "https:") return true;
+  if (!WEB_PROTOCOLS.has(url.protocol)) return true;
   return isSafeExternalHost(url.hostname);
 }
 

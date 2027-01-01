@@ -21,5 +21,6 @@ export function translate(locale: Locale, key: MessageKey, ...args: (string | nu
   const messages: Messages | undefined = MESSAGES[locale];
   // `||` (not `??`) so an empty translation also falls back to English, as in 2.x.
   const template = messages?.[key] || en[key];
-  return args.reduce<string>((text, arg, index) => text.replaceAll(`{${index}}`, String(arg)), template);
+  // In one go and with a function: a title may itself hold "{1}" or a replacement pattern such as "$&".
+  return template.replace(/\{(\d+)\}/g, (place, index: string) => String(args[Number(index)] ?? place));
 }

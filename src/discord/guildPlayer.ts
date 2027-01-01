@@ -7,7 +7,7 @@ import { logger } from "../logger.ts";
 import { isExpiredInteraction, type Repliable, replyLavalinkError } from "./guards.ts";
 import type { PlayerMessages } from "./playerMessage.ts";
 import type { Translate } from "./text.ts";
-import type { CardMessage } from "./theme.ts";
+import { type CardMessage, notice } from "./theme.ts";
 
 export interface PlayerContext {
   t: Translate;
@@ -78,7 +78,7 @@ export async function searchTracks(player: Searcher, query: string, requester: T
   // A link, or a platform chosen by name, means that one and no other.
   if (first.tracks.length > 0 || /^[a-z]+:\/\//i.test(query) || hasSourcePrefix(query)) return first;
   const asked = player.LavalinkManager.options.playerOptions?.defaultSearchPlatform;
-  for (const source of FALLBACKS.filter((platform) => platform !== asked)) {
+  for (const source of FALLBACKS.filter((platform) => platform !== DefaultSources[asked ?? "ytsearch"])) {
     try {
       const found = await searchOn(player, { query, source }, requester);
       if (found.tracks.length > 0) return found;
@@ -119,6 +119,10 @@ export async function withLavalinkErrors(
       logger.warn(`Interaction expired for /${command} command`);
       return;
     }
+    if (error instanceof TooManyRequests) {
+      await interaction.editReply(notice(ctx.t("TOO_MANY_REQUESTS")));
+      return;
+    }
     logger.error(`Error in ${command} command:`, error);
     await replyLavalinkError(interaction, error, ctx);
   }
@@ -137,6 +141,26 @@ export function inTurn<T>(guildId: string, run: () => Promise<T>): Promise<T> {
   return turn;
 }
 
+const MAX_WAITING = 3;
+const waiting = new Map<string, number>();
+
+export class TooManyRequests extends Error {}
+
+// inTurn for a search somebody asked for: one person cannot fill the line and keep the others waiting.
+async function inTurnFor<T>(guildId: string, requester: { id: string }, run: () => Promise<T>): Promise<T> {
+  const key = `${guildId}:${requester.id}`;
+  const count = waiting.get(key) ?? 0;
+  if (count >= MAX_WAITING) throw new TooManyRequests();
+  waiting.set(key, count + 1);
+  try {
+    return await inTurn(guildId, run);
+  } finally {
+    const left = (waiting.get(key) ?? 1) - 1;
+    if (left > 0) waiting.set(key, left);
+    else waiting.delete(key);
+  }
+}
+
 const ENDING_CHECK_MS = 100;
 const MAX_ENDING_CHECKS = 30;
 const isEnding = (player: Player | undefined): boolean => player?.getData<boolean>("internal_destroystatus") === true;
@@ -150,7 +174,7 @@ async function livePlayer(ctx: PlayerContext, place: PlayerPlace): Promise<Retur
 export interface SongRequest {
   place: PlayerPlace;
   query: string;
-  requester: TrackRequester;
+  requester: { id: string };
 }
 
 // Nothing came of it: a player made for a request does not stay. `connected` turns true too late to tell.
@@ -162,7 +186,7 @@ async function dropUnused({ player, created }: { player: Player; created: boolea
 // Searches, joins and hands both to `use`. Undefined: the bot sits in another voice channel.
 export function requestSongs<T>(ctx: PlayerContext, { place, query, requester }: SongRequest, use: (player: Player, found: TrackSearch) => Promise<T>): Promise<T | undefined> {
   const isLive = (player: Player): boolean => !isEnding(player) && ctx.lavalink.manager.getPlayer(place.guildId) === player;
-  return inTurn(place.guildId, async () => {
+  return inTurnFor(place.guildId, requester, async () => {
     let target = await livePlayer(ctx, place);
     if (!target) return undefined;
     let used = target;
@@ -177,6 +201,22 @@ export function requestSongs<T>(ctx: PlayerContext, { place, query, requester }:
       return await use(used.player, found);
     } finally {
       await dropUnused(used);
+    }
+  });
+}
+
+// The songs for a picker, without joining voice. Undefined: the bot sits in another voice channel.
+export function findSongs(ctx: PlayerContext, { place, query, requester }: SongRequest): Promise<TrackSearch["tracks"] | undefined> {
+  return inTurnFor(place.guildId, requester, async () => {
+    const target = await livePlayer(ctx, place);
+    if (!target) return undefined;
+    let tracks: TrackSearch["tracks"] = [];
+    try {
+      ({ tracks } = await searchTracks(target.player, query, requester));
+      return tracks;
+    } finally {
+      // With results the player stays for the pick.
+      if (tracks.length === 0) await dropUnused(target);
     }
   });
 }

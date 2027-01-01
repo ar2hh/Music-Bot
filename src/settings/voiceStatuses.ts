@@ -2,12 +2,20 @@
 import type { Database } from "bun:sqlite";
 
 // A type, not an interface: bun:sqlite binds only index-signature objects.
-export type ShownStatus = { guildId: string; channelId: string };
+export type ShownStatus = { guildId: string; channelId: string; status: string };
+
+export interface VoiceStatusRow {
+  channelId: string;
+  // The last text sent, and the last one Discord took: a crash can leave either on the channel.
+  status: string;
+  accepted: string | null;
+}
 
 export interface VoiceStatusStore {
   add(entry: ShownStatus): void;
-  has(channelId: string): boolean;
-  list(): ShownStatus[];
+  accept(channelId: string, status: string): void;
+  guildIds(): string[];
+  ofGuild(guildId: string): VoiceStatusRow[];
   remove(channelId: string): void;
   removeGuild(guildId: string): void;
 }
@@ -15,21 +23,40 @@ export interface VoiceStatusStore {
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS voice_statuses (
   channel_id TEXT PRIMARY KEY,
-  guild_id TEXT NOT NULL
+  guild_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  accepted TEXT
 );
 `;
 
+// The first version of this table did not keep the text. Its rows stay, with an empty one.
+function addMissingColumns(db: Database): void {
+  const columns = db.query<{ name: string }, []>("SELECT name FROM pragma_table_info('voice_statuses')").all();
+  if (columns.some(({ name }) => name === "status")) return;
+  db.run("ALTER TABLE voice_statuses ADD COLUMN status TEXT NOT NULL DEFAULT ''");
+  db.run("ALTER TABLE voice_statuses ADD COLUMN accepted TEXT");
+}
+
 export function openVoiceStatuses(db: Database): VoiceStatusStore {
   db.run(SCHEMA);
-  const insert = db.query<void, [ShownStatus]>("INSERT OR REPLACE INTO voice_statuses (channel_id, guild_id) VALUES ($channelId, $guildId)");
-  const select = db.query<ShownStatus, [{ channelId: string }]>("SELECT guild_id AS guildId, channel_id AS channelId FROM voice_statuses WHERE channel_id = $channelId");
-  const selectAll = db.query<ShownStatus, []>("SELECT guild_id AS guildId, channel_id AS channelId FROM voice_statuses ORDER BY channel_id");
+  addMissingColumns(db);
+  const upsert = db.query<void, [ShownStatus]>(
+    `INSERT INTO voice_statuses (channel_id, guild_id, status) VALUES ($channelId, $guildId, $status)
+     ON CONFLICT (channel_id) DO UPDATE SET status = excluded.status`,
+  );
+  const accept = db.query<void, [{ channelId: string; status: string }]>("UPDATE voice_statuses SET accepted = $status WHERE channel_id = $channelId");
+  const guilds = db.query<{ guildId: string }, []>("SELECT DISTINCT guild_id AS guildId FROM voice_statuses");
+  const ofGuild = db.query<VoiceStatusRow, [{ guildId: string }]>(
+    "SELECT channel_id AS channelId, status, accepted FROM voice_statuses WHERE guild_id = $guildId",
+  );
   const remove = db.query<void, [{ channelId: string }]>("DELETE FROM voice_statuses WHERE channel_id = $channelId");
   const removeGuild = db.query<void, [{ guildId: string }]>("DELETE FROM voice_statuses WHERE guild_id = $guildId");
+
   return {
-    add: (entry) => void insert.run(entry),
-    has: (channelId) => select.get({ channelId }) !== null,
-    list: () => selectAll.all(),
+    add: (entry) => void upsert.run(entry),
+    accept: (channelId, status) => void accept.run({ channelId, status }),
+    guildIds: () => guilds.all().map((row) => row.guildId),
+    ofGuild: (guildId) => ofGuild.all({ guildId }),
     remove: (channelId) => void remove.run({ channelId }),
     removeGuild: (guildId) => void removeGuild.run({ guildId }),
   };

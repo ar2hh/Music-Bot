@@ -1,5 +1,5 @@
 import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
-import { inTurn, type PlayerContext, playerInChannel, type SlashRequest, searchTracks, withLavalinkErrors } from "../discord/guildPlayer.ts";
+import { findSongs, type PlayerContext, type SlashRequest, withLavalinkErrors } from "../discord/guildPlayer.ts";
 import { replyEphemeral } from "../discord/guards.ts";
 import { searchPage, searchSessions } from "../discord/searchSessions.ts";
 import { type CardMessage, notice } from "../discord/theme.ts";
@@ -24,14 +24,8 @@ export async function search(interaction: SlashRequest<CardMessage>, ctx: Player
   }
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
   const place = { guildId: interaction.guildId, voiceChannelId, textChannelId: interaction.channelId };
-  const tracks = await inTurn(place.guildId, async () => {
-    // The player only joins voice once a track is picked.
-    const target = playerInChannel(ctx, place);
-    if (!target) return undefined;
-    const found = await searchTracks(target.player, check.query, interaction.user);
-    if (found.tracks.length === 0 && target.created) await target.player.destroy();
-    return found.tracks;
-  });
+  // The player only joins voice once a track is picked.
+  const tracks = await findSongs(ctx, { place, query: check.query, requester: interaction.user });
   if (!tracks?.length) {
     await interaction.editReply(notice(ctx.t(tracks ? "NO_RESULTS" : "ERROR_SAME_VOICE_CHANNEL")));
     return;

@@ -57,3 +57,7 @@ describe("locale parity", () => {
     });
   }
 });
+
+test("a title with replacement patterns or another place in it is shown as it is", () => {
+  for (const title of ["$& $1 $$ $`", "{1} {0}"]) expect(translate("en", "RADIO_STARTED", title, 5)).toContain(`**${title}**: 5 songs`);
+});

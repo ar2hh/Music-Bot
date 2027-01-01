@@ -142,7 +142,8 @@ function searchWith({ manager }: SuggestContext["lavalink"], requester: { id: st
   return async (query) => {
     const node = manager.nodeManager.leastUsedNodes()[0];
     if (!node) throw new Error("no Lavalink node is connected");
-    const { tracks } = await searchTracks({ LavalinkManager: manager, search: node.search.bind(node) }, query, requester);
+    const { loadType, tracks } = await searchTracks({ LavalinkManager: manager, search: node.search.bind(node) }, query, requester);
+    if (loadType === "error") throw new Error("the search failed");
     const songs = tracks.map(({ info }) => ({ title: info.title, author: info.author, uri: info.uri, durationMs: info.isStream ? 0 : info.duration }));
     return uniqueSongs(songs.filter(({ title, uri }) => title && uri));
   };

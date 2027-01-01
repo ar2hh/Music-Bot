@@ -180,7 +180,7 @@ describe("checkSearchQuery", () => {
 
 // lavalink-client strips these prefixes and hands Lavalink the bare address.
 describe("an address behind a prefix", () => {
-  test.each(["ytsearch:http://127.0.0.1", "YTSEARCH:http://127.0.0.1", "link:http://10.0.0.5:8080/x", "yt:link:http://10.0.0.5/", "ytsearch: http://169.254.169.254/", "x:file:///etc/passwd"])(
+  test.each(["ytsearch:http://127.0.0.1", "YTSEARCH:http://127.0.0.1", "link:http://10.0.0.5:8080/x", "yt:link:http://10.0.0.5/", "ytsearch: http://169.254.169.254/", "x:file:///etc/passwd", "lin\u212A:http://10.0.0.5/", "icy://10.0.0.5/"])(
     "%p is refused like the address alone",
     async (raw) => {
       expect(await checkPlaybackQuery(raw)).toEqual({ ok: false, reason: "QUERY_NOT_ALLOWED" });

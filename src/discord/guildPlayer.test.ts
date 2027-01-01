@@ -3,7 +3,7 @@ import type { Player } from "lavalink-client";
 import { enqueue } from "../player/actions.ts";
 import { fakeTrack } from "../testing/fakeLavalink.ts";
 import { GUILD, type LavalinkHarness, startLavalinkHarness, testContext } from "../testing/lavalinkHarness.ts";
-import { requestSongs, searchTracks } from "./guildPlayer.ts";
+import { requestSongs, searchTracks, TooManyRequests } from "./guildPlayer.ts";
 
 let harness: LavalinkHarness | undefined;
 
@@ -102,4 +102,13 @@ describe("searchTracks", () => {
       await harness?.close();
     }
   });
+});
+
+test("one person may have three searches waiting, and others are not held up by it", async () => {
+  const { ask, titles } = await start();
+  const asked = ["Song A", "Song B", "Song A", "Song B"].map((query) => ask(query).catch((error: unknown) => error));
+  const answers = await Promise.all(asked);
+  expect(answers[3]).toBeInstanceOf(TooManyRequests);
+  expect(titles()).toEqual(["Song A", "Song B", "Song A"]);
+  expect(await ask("Song B")).toMatchObject({ ok: true });
 });
